@@ -669,7 +669,116 @@ const MUS={song:null,step:0,next:0,timer:null};
 function note(f,t,d,v,type,cut){const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;let n=g;
   if(cut){const fl=AC.createBiquadFilter();fl.type='lowpass';fl.frequency.value=cut;o.connect(fl);fl.connect(g)}else o.connect(g);
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+Math.min(.04,d*.3));g.gain.exponentialRampToValueAtTime(.0008,t+d);g.connect(MG);o.start(t);o.stop(t+d+.05)}
-function tick(){const S=SONGS[MUS.song];if(!S||!AC)return;if(S.style)return tickS(S);const st=60/S.bpm/2;
+/* ================= v9：樂器引擎（每首歌不同樂器、節奏、曲風） ================= */
+const VX={};
+function vOsc(type,f,t,d,det){const o=AC.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);if(det)o.detune.setValueAtTime(det,t);o.start(t);o.stop(t+d+.15);return o}
+function vEnv(t,a,d,v,sus,rel){const g=AC.createGain();g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+a);if(sus){g.gain.setValueAtTime(v*sus,t+Math.max(a+.01,d));g.gain.linearRampToValueAtTime(.0001,t+d+(rel||.12))}else g.gain.exponentialRampToValueAtTime(.0005,t+Math.max(a+.02,d));g.connect(MG);return g}
+function vLP(node,f,t,q,f2,t2){const fl=AC.createBiquadFilter();fl.type='lowpass';fl.frequency.setValueAtTime(f,t);if(f2)fl.frequency.exponentialRampToValueAtTime(f2,t+t2);fl.Q.value=q||.7;node.connect(fl);return fl}
+function vVib(o,t,d,rate,depth,delay){const l=vOsc('sine',rate,t,d),g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(depth,t+(delay||.15));l.connect(g);g.connect(o.frequency)}
+function vFM(f,t,d,v,ratio,index,a,decay){const c=vOsc('sine',f,t,d),m=vOsc('sine',f*ratio,t,d),mg=AC.createGain();mg.gain.setValueAtTime(f*index,t);mg.gain.exponentialRampToValueAtTime(f*index*.03+1,t+(decay||d));m.connect(mg);mg.connect(c.frequency);c.connect(vEnv(t,a||.004,d,v))}
+VX.piano=(f,t,d,v)=>{const D=Math.min(3,Math.max(.7,d*1.6));[[1,1,1],[2,.32,.7],[3,.12,.5],[4,.05,.35]].forEach(([h,a,k])=>vOsc('sine',f*h,t,D*k).connect(vEnv(t,.004,D*k,v*a)));vOsc('triangle',f,t,.08).connect(vEnv(t,.002,.06,v*.15))};
+VX.epiano=(f,t,d,v)=>{vFM(f,t,Math.max(.9,d*1.4),v*.85,1,1.6,.004,.35);vOsc('sine',f*2,t,.4).connect(vEnv(t,.003,.3,v*.12))};
+VX.bell=(f,t,d,v)=>vFM(f*2,t,1.5,v*.55,3.5,2.6,.002,.8);
+VX.glock=(f,t,d,v)=>{vOsc('sine',f*2,t,.9).connect(vEnv(t,.001,.85,v*.7));vOsc('sine',f*5.4,t,.25).connect(vEnv(t,.001,.2,v*.2))};
+VX.musicbox=(f,t,d,v)=>{vOsc('sine',f*2,t,1.6).connect(vEnv(t,.001,1.5,v*.7));vOsc('sine',f*6.2,t,.3).connect(vEnv(t,.001,.25,v*.12));vOsc('triangle',f*4,t,.6).connect(vEnv(t,.001,.5,v*.12))};
+VX.marimba=(f,t,d,v)=>{vOsc('sine',f,t,.45).connect(vEnv(t,.003,.42,v));vOsc('sine',f*3.9,t,.12).connect(vEnv(t,.002,.09,v*.3))};
+VX.kalimba=(f,t,d,v)=>{vOsc('sine',f,t,1).connect(vEnv(t,.002,.95,v));vOsc('sine',f*5.4,t,.18).connect(vEnv(t,.001,.14,v*.22))};
+VX.vibes=(f,t,d,v)=>{const D=Math.max(1,d*1.3);const g=vEnv(t,.004,D,v);const o=vOsc('sine',f,t,D);const tr=AC.createGain();o.connect(tr);tr.connect(g);const l=vOsc('sine',5.5,t,D),lg=AC.createGain();lg.gain.value=.35;l.connect(lg);lg.connect(tr.gain);vOsc('sine',f*4,t,.2).connect(vEnv(t,.002,.15,v*.18))};
+VX.steel=(f,t,d,v)=>{[[1,1],[2,.45],[3.02,.2]].forEach(([h,a])=>{const o=vOsc('sine',f*h*1.015,t,.8);o.frequency.exponentialRampToValueAtTime(f*h,t+.05);o.connect(vEnv(t,.004,.7/h+.15,v*a))})};
+VX.bowl=(f,t,d,v)=>{[[1,1],[2.76,.4],[5.4,.15]].forEach(([h,a])=>{const o=vOsc('sine',f*h,t,6);o.connect(vEnv(t,.02,5.5,v*a))})};
+function pluckV(f,t,v,b1,b2,dec,type){const o=vOsc(type||'sawtooth',f,t,dec+.1);const fl=vLP(o,b1,t,2.2,b2,dec*.45);fl.connect(vEnv(t,.002,dec,v))}
+VX.guitar=(f,t,d,v)=>pluckV(f,t,v,3200,280,Math.max(.5,d*1.1));
+VX.uke=(f,t,d,v)=>pluckV(f*2,t,v*.75,4200,500,.45,'triangle');
+VX.harp=(f,t,d,v)=>pluckV(f,t,v,2600,600,Math.max(1.2,d*1.2),'triangle');
+VX.koto=(f,t,d,v)=>{const o=vOsc('sawtooth',f*1.035,t,1.4);o.frequency.exponentialRampToValueAtTime(f,t+.09);vLP(o,3600,t,5,700,.5).connect(vEnv(t,.002,Math.max(1,d),v*.8))};
+VX.chip=(f,t,d,v)=>vOsc('square',f,t,d).connect(vEnv(t,.002,Math.min(d,.3),v,.7,.03));
+VX.chipbass=(f,t,d,v)=>vOsc('triangle',f,t,d).connect(vEnv(t,.002,d*.8,v,.9,.03));
+VX.lead=(f,t,d,v)=>{const o=vOsc('square',f,t,d+.1);vVib(o,t,d,6,f*.008,.2);vLP(o,3400,t,1).connect(vEnv(t,.01,d,v,.8,.08))};
+VX.saw=(f,t,d,v)=>{[-12,0,12].forEach(dt=>{const o=vOsc('sawtooth',f,t,d+.1,dt);vLP(o,3000,t).connect(vEnv(t,.01,d,v*.4,.8,.1))})};
+VX.supersaw=(f,t,d,v)=>{[-24,-9,0,9,24].forEach(dt=>{const o=vOsc('sawtooth',f,t,d+.2,dt);vLP(o,3800,t).connect(vEnv(t,.02,d,v*.28,.85,.15))})};
+VX.synbrass=(f,t,d,v)=>{[-8,8].forEach(dt=>{const o=vOsc('sawtooth',f,t,d+.1,dt);vLP(o,600,t,1.5,3000,.08).connect(vEnv(t,.02,d,v*.5,.7,.08))})};
+VX.pad=(f,t,d,v)=>{[-10,0,10].forEach(dt=>{const o=vOsc('sawtooth',f,t,d+.6,dt);vLP(o,1300,t).connect(vEnv(t,Math.min(.6,d*.35),d,v*.3,1,.5))})};
+VX.choir=(f,t,d,v)=>{[-7,0,7].forEach(dt=>{const o=vOsc('triangle',f,t,d+.6,dt);vVib(o,t,d,4.8,f*.006,.3);const bp=AC.createBiquadFilter();bp.type='bandpass';bp.frequency.value=900;bp.Q.value=1.2;o.connect(bp);bp.connect(vEnv(t,.35,d,v*.45,1,.5))})};
+VX.strings=(f,t,d,v)=>{[-6,6].forEach(dt=>{const o=vOsc('sawtooth',f,t,d+.4,dt);vVib(o,t,d,5.6,f*.005,.25);vLP(o,2200,t).connect(vEnv(t,Math.min(.25,d*.3),d,v*.45,1,.3))})};
+VX.violin=(f,t,d,v)=>{const o=vOsc('sawtooth',f,t,d+.2);vVib(o,t,d,5.8,f*.012,.18);vLP(o,3200,t,1.2).connect(vEnv(t,.06,d,v*.7,.9,.15))};
+VX.cello=(f,t,d,v)=>{const o=vOsc('sawtooth',f,t,d+.3);vVib(o,t,d,5,f*.008,.3);vLP(o,1100,t).connect(vEnv(t,.1,d,v,.95,.25))};
+VX.erhu=(f,t,d,v)=>{const o=vOsc('sawtooth',f*.985,t,d+.2);o.frequency.linearRampToValueAtTime(f,t+.08);vVib(o,t,d,6.5,f*.016,.12);const bp=AC.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1500;bp.Q.value=.9;o.connect(bp);bp.connect(vEnv(t,.05,d,v*1.3,.9,.15))};
+VX.brass=(f,t,d,v)=>{const o=vOsc('sawtooth',f,t,d+.15);vVib(o,t,d,5.5,f*.005,.25);vLP(o,500,t,1.2,2800,.06).connect(vEnv(t,.035,d,v,.8,.1))};
+VX.sax=(f,t,d,v)=>{const o=vOsc('sawtooth',f*.99,t,d+.15);o.frequency.linearRampToValueAtTime(f,t+.05);vVib(o,t,d,5,f*.01,.25);const bp=AC.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1100;bp.Q.value=.8;o.connect(bp);vLP(bp,2400,t).connect(vEnv(t,.03,d,v*1.2,.85,.12));nz({at:t,d:.08,f:2500,q:1,v:v*.2},MG)};
+VX.clarinet=(f,t,d,v)=>{const o=vOsc('square',f,t,d+.1);vVib(o,t,d,5,f*.004,.3);vLP(o,1800,t,.8).connect(vEnv(t,.03,d,v*.8,.85,.08))};
+VX.harmonica=(f,t,d,v)=>{[-5,5].forEach(dt=>{const o=vOsc('square',f,t,d+.1,dt);vVib(o,t,d,7,f*.01,.2);const bp=AC.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1600;bp.Q.value=1.4;o.connect(bp);bp.connect(vEnv(t,.04,d,v*.6,.85,.08))})};
+VX.flute=(f,t,d,v)=>{const o=vOsc('sine',f,t,d+.1);vVib(o,t,d,5.2,f*.007,.2);o.connect(vEnv(t,.05,d,v,.85,.08));nz({at:t,d:Math.min(d,.2),f:f*2,q:2.5,v:v*.22},MG)};
+VX.whistle=(f,t,d,v)=>{const o=vOsc('sine',f*2*.97,t,d+.1);o.frequency.linearRampToValueAtTime(f*2,t+.06);vVib(o,t,d,6,f*.025,.15);o.connect(vEnv(t,.03,d,v*.8,.8,.06))};
+VX.slide=(f,t,d,v)=>{const o=vOsc('triangle',f*.94,t,d+.2);o.frequency.exponentialRampToValueAtTime(f,t+.14);vVib(o,t,d,4.5,f*.012,.3);vLP(o,2400,t).connect(vEnv(t,.02,d,v,.8,.2));vOsc('sine',f*2,t,d).connect(vEnv(t,.02,d*.6,v*.2))};
+VX.organ=(f,t,d,v)=>{[[1,.5],[2,.3],[3,.18],[4,.1],[6,.05]].forEach(([h,a])=>vOsc('sine',f*h,t,d+.05).connect(vEnv(t,.008,d,v*a,1,.05)))};
+VX.accordion=(f,t,d,v)=>{[-7,7].forEach(dt=>{const o=vOsc('sawtooth',f,t,d+.1,dt);vLP(o,2200,t).connect(vEnv(t,.03,d,v*.45,.9,.08))})};
+VX.tuba=(f,t,d,v)=>{const o=vOsc('sawtooth',f,t,d+.1);vLP(o,300,t,1,800,.05).connect(vEnv(t,.03,d,v,.7,.08))};
+VX.sub=(f,t,d,v)=>vOsc('sine',f,t,d+.1).connect(vEnv(t,.01,d,v,.9,.08));
+VX.pbass=(f,t,d,v)=>{const o=vOsc('sawtooth',f,t,d+.1);vLP(o,900,t,1,300,.2).connect(vEnv(t,.005,Math.max(.25,d),v*.9))};
+VX.synbass=(f,t,d,v)=>{const o=vOsc('square',f,t,d+.1);vLP(o,1600,t,4,250,.15).connect(vEnv(t,.004,Math.max(.2,d),v*.8))};
+VX.upright=(f,t,d,v)=>{const o=vOsc('triangle',f,t,d+.1);vLP(o,900,t).connect(vEnv(t,.006,Math.max(.4,d),v));nz({at:t,d:.03,f:600,q:1,v:v*.25},MG)};
+VX.logbass=(f,t,d,v)=>{const o=vOsc('sine',f*1.6,t,d+.1);o.frequency.exponentialRampToValueAtTime(f,t+.06);o.connect(vEnv(t,.003,Math.max(.35,d),v))};
+/* 鼓組（16 分音符格） */
+const DRV={K:(t,v)=>tone({at:t,f:150,f2:48,d:.22,v:.36*v},MG),E:(t,v)=>tone({at:t,f:62,f2:36,d:.7,v:.45*v},MG),k:(t,v)=>tone({at:t,f:110,f2:55,d:.14,v:.22*v},MG),
+  S:(t,v)=>{nz({at:t,d:.15,f:1900,q:.7,v:.2*v},MG);tone({at:t,f:210,f2:150,d:.08,v:.09*v},MG)},s:(t,v)=>nz({at:t,d:.06,f:2400,q:.9,v:.08*v},MG),C:(t,v)=>{nz({at:t,d:.13,f:1300,q:.9,v:.2*v},MG);nz({at:t+.012,d:.1,f:1500,q:.9,v:.12*v},MG)},
+  H:(t,v)=>nz({at:t,d:.035,f:8500,type:'highpass',v:.05*v},MG),O:(t,v)=>nz({at:t,d:.22,f:7500,type:'highpass',v:.05*v},MG),R:(t,v)=>tone({at:t,f:1750,d:.035,v:.06*v,type:'square'},MG),
+  T:(t,v)=>{nz({at:t,d:.1,f:9500,type:'highpass',v:.06*v},MG);tone({at:t,f:6200,d:.08,v:.01*v},MG)},Z:(t,v)=>nz({at:t,d:.05,f:7000,type:'highpass',v:.03*v},MG),
+  G:(t,v)=>tone({at:t,f:430,f2:340,d:.16,v:.15*v},MG),g:(t,v)=>tone({at:t,f:260,f2:205,d:.2,v:.16*v},MG),L:(t,v)=>tone({at:t,f:120,f2:70,d:.32,v:.22*v},MG),
+  B:(t,v)=>nz({at:t,d:.2,f:3200,q:.5,v:.035*v,a:.05},MG),Y:(t,v)=>{nz({at:t,d:.5,f:6000,type:'highpass',v:.025*v},MG);tone({at:t,f:5100,d:.4,v:.006*v},MG)},
+  W:(t,v)=>{tone({at:t,f:545,d:.13,v:.05*v,type:'square'},MG);tone({at:t,f:815,d:.11,v:.035*v,type:'square'},MG)},A:(t,v)=>tone({at:t,f:4300,d:.7,v:.02*v},MG),
+  J:(t,v)=>{tone({at:t,f:95,f2:52,d:.55,v:.36*v},MG);nz({at:t,d:.18,f:320,q:.6,v:.14*v},MG)},j:(t,v)=>tone({at:t,f:180,f2:120,d:.25,v:.16*v},MG),P:(t,v)=>tone({at:t,f:2500,d:.04,v:.06*v},MG),
+  Q:(t,v)=>tone({at:t,f:720,f2:620,d:.12,v:.08*v,type:'triangle'},MG),X:(t,v)=>{nz({at:t,d:1.2,f:5000,type:'highpass',v:.05*v,a:.01},MG)},M:(t,v)=>{tone({at:t,f:98,f2:90,d:.6,v:.22*v},MG);nz({at:t,d:.3,f:200,q:.5,v:.08*v},MG)},
+  N:(t,v)=>nz({at:t,d:.06,f:4200,q:1.2,v:.05*v},MG),V:(t,v)=>{nz({at:t,d:.04,f:9000,type:'highpass',v:.02*v},MG)}};
+const KITS={none:{},
+  pop:{K:'x.......x.......',S:'....x.......x...',H:'x.x.x.x.x.x.x.x.'},
+  rock:{K:'x.....x.x.......',S:'....x.......x...',H:'x.x.x.x.x.x.x.x.',Y:'x...............'},
+  folk:{K:'x.......x.......',T:'..x...x...x...x.',C:'....x.......x...'},
+  lofi:{K:'x......x..x.....',S:'....x.......x...',H:'x.x.x.x.x.x.x.x.'},
+  tropical:{K:'x...x...x...x...',C:'....x.......x...',Z:'xxxxxxxxxxxxxxxx',N:'..x...x...x...x.'},
+  reggae:{E:'........x.......',R:'........x.......',H:'..x...x...x...x.',s:'.......x.......x'},
+  taiko:{J:'x.......x..x....',j:'....x.x.....x.x.',P:'..x.......x.....'},
+  waltz:{K:'x...........',B:'....x...x...',T:'....x...x...'},
+  latin:{W:'x.x.xx.xx.x.xx.x',G:'...x..x....x..x.',g:'.......x.......x',Q:'x..x..x...x.x...',K:'x.......x.......'},
+  bossa:{k:'x..x....x..x....',R:'x..x..x...x..x..',Z:'xxxxxxxxxxxxxxxx'},
+  afro:{K:'x...x...x...x...',L:'x..x..x...x..x..',C:'....x.......x...',G:'.x...x.x.x...x..',Z:'x.xxx.xxx.xxx.xx'},
+  disco:{K:'x...x...x...x...',S:'....x.......x...',O:'..x...x...x...x.',H:'x.x.x.x.x.x.x.x.'},
+  citypop:{K:'x.....x...x.....',S:'....x.......x...',R:'..x.......x.....',H:'x.xxx.xxx.xxx.xx'},
+  shuffle:{K:'x.......x.......',S:'....x.......x...',H:'x.x.x.x.x.x.x.x.'},
+  brush:{B:'x...x...x...x...',A:'x.....x.x.....x.',k:'x.......x.......'},
+  chip:{N:'x...x...x...x...',V:'..x...x...x...x.',s:'....x.......x...'},
+  polka:{K:'x...x...x...x...',S:'..x...x...x...x.',A:'x...............'},
+  kpop:{K:'x..x..x...x..x..',C:'....x.......x...',H:'xxxxxxxxxxxxxxxx',S:'...............x'},
+  edm:{K:'x...x...x...x...',C:'....x.......x...',O:'..x...x...x...x.',H:'xxxxxxxxxxxxxxxx'},
+  trap:{E:'x.........x.....',C:'........x.......',H:'x.x.x.xxx.x.x.xx'},
+  march:{S:'x.xxx.x.x.xxx.x.',K:'x.......x.......',A:'x...............'},
+  swing:{A:'x..xx..xx..xx..x',k:'x...x...x...x...',s:'....x.......x...'},
+  anthem:{K:'x...x...x...x...',C:'....x.......x...',T:'..x...x...x...x.'},
+  orch:{M:'x.......x.......',X:'x...............',s:'..............xx'},
+  epic:{J:'x.....x.x.......',M:'....x.......x...',X:'x...............'},
+  hula:{G:'x..x..x.x..x..x.',Z:'..x...x...x...x.',k:'x.......x.......'},
+  idol:{K:'x...x...x...x...',S:'....x.......x...',H:'xxxxxxxxxxxxxxxx',T:'..x...x...x...x.'}};
+function rPat(L,t,k,ch,st,B,bi,S){const hit=L.r?L.r[k]==='x':k===0,iv=VX[L.i];if(!iv)return;const o=(L.o||0)*12,v=(L.v||.03)*(S.gv||1),d=st*(L.d||1);
+  if(L.p==='pad'){if(k===0)ch.slice(0,3).forEach(m=>iv(mtof(m+12+o),t,st*B*.98,v))}
+  else if(L.p==='bass'){if(hit){L._n=(L._n||0)+1;const sq=L.seq||[0];iv(mtof(ch[0]+o+sq[(L._n-1)%sq.length]),t,d,v)}}
+  else if(L.p==='strum'){if(hit)ch.slice(0,4).forEach((m,j)=>iv(mtof(m+12+o),t+j*.016,d,v*(j?.8:1)))}
+  else if(L.p==='stab'){if(hit)ch.slice(0,3).forEach(m=>iv(mtof(m+12+o),t,d,v))}
+  else if(L.p==='arp'){if(hit){const seq=[0,1,2,3,2,1];const m=ch[seq[k%seq.length]%ch.length]+12+o+(k>=B/2?12:0);iv(mtof(m),t,d,v)}}
+  else if(L.p==='alberti'){if(hit){const m=ch[[0,2,1,2][k%4]]+12+o;iv(mtof(m),t,d,v)}}
+  else if(L.p==='montuno'){if(hit){const m=ch[[0,2,1,2,3,2,1,2][k%8]%4]+12+o;iv(mtof(m),t,d,v);iv(mtof(m+12),t,d,v*.6)}}
+  else if(L.p==='bossa'){if(hit){if(k===0)iv(mtof(ch[0]+o),t,d*1.5,v*1.2);else ch.slice(1,4).forEach(m=>iv(mtof(m+12+o),t,d,v*.8))}}
+  else if(L.p==='boogie'){const sq=[0,0,4,4,7,7,9,9];const m=ch[0]+12+o;iv(mtof(m),t,d,v*.9);iv(mtof(m+[7,7,7,7,9,9,10,10][k%8]),t,d,v*.7)}
+  else if(L.p==='comp'){if(hit)ch.slice(1,4).forEach(m=>iv(mtof(m+12+o),t,d,v))}
+  else if(L.p==='pompe'){if(k%2===1)ch.slice(0,3).forEach(m=>iv(mtof(m+12+o),t,st*.35,v))}
+  else if(L.p==='lofi'){if(hit)ch.slice(0,4).forEach((m,j)=>iv(mtof(m+12+o),t+j*.03,d,v))}}
+function tickR(S){const st=60/S.bpm/2,B=S.bar||8,kit=KITS[S.dr]||{},dv=(S.dv||1)*(S.gv||1),sw=S.sw||0;
+  while(MUS.next<AC.currentTime+.25){const t0=MUS.next,i=MUS.step,k=i%B,bi=Math.floor(i/B),ch=S.chords[bi%S.chords.length];const t=t0+(k%2===1?st*sw:0);
+    S.L.forEach(L=>rPat(L,t,k,ch,st,B,bi,S));
+    const n16=B*2;for(const key in kit){const pat=kit[key];[0,1].forEach(h=>{const ix=(k*2+h)%pat.length;if(pat[ix]==='x')DRV[key](t0+h*st*(.5+sw*.5),dv)})}
+    if(S.vinyl&&k===0)nz({at:t0,d:st*B,f:3000,q:.3,v:.006},MG);
+    if(S.mel){const m=S.mel[i%S.mel.length];if(m!=null){const mi=S.mi,n=Array.isArray(m)?m[0]:m,len=Array.isArray(m)?m[1]:1;VX[mi.i](mtof(n+(mi.o||0)*12),t,st*len*(mi.d||1.2),(mi.v||.05)*(S.gv||1))}}
+    MUS.next+=st;MUS.step++}}
+
+function tick(){const S=SONGS[MUS.song];if(!S||!AC)return;if(S.R)return tickR(S);if(S.style)return tickS(S);const st=60/S.bpm/2;
   while(MUS.next<AC.currentTime+.25){const t=MUS.next,i=MUS.step,bar=Math.floor(i/8)%S.chords.length,ch=S.chords[bar],k=i%8;
     if(k===0){ch.forEach(m=>note(mtof(m),t,st*8.2,.035,'sawtooth',900));note(mtof(ch[0]-12),t,st*3.5,.12,'sine')}
     if(k===4)note(mtof(ch[0]-12),t,st*3.5,.1,'sine');
@@ -1296,16 +1405,53 @@ $$('[data-dest]').forEach(b=>b.addEventListener('click',()=>{$('#destM').classLi
 const PUSH={wheel:[0,-.7],bed:[1.3,0]};
 const angWrap=d=>((d%(2*Math.PI))+3*Math.PI)%(2*Math.PI)-Math.PI;
 let RUSH=null;
-function endRush(){if(RUSH){RUSH.n.forEach(n=>er.remove(n.root));RUSH=null}}
-function startRush(){endRush();const mk=(top,f,hair,hc)=>{const n=makeChar({gender:f?'f':'m',hair,hairColor:hc,skin:f?'#f3d5c2':'#ecc3a3',eye:'#3b2a25',top,pants:top,trim:'#ffffff',shoe:'#f4f4f4',outfit:'scrub'});n.root.position.set(-1.6,0,-3.9);er.add(n.root);return n};
-  RUSH={t:0,n:[mk('#3f6fb5',1,1,'#2a1d18'),mk('#2f8a7a',0,0,'#1f1a18')]};ANIM.walk.t=-1.5;ANIM.walk.rush=1;
-  setTimeout(()=>{shout(['一級病人！','我們來接手！']);beep(880,.12,.05,'square')},150)}
-function updRush(dt){if(!RUSH||!ANIM.walk)return;const W=ANIM.walk;RUSH.t+=dt;const t=RUSH.t,o=Math.min(1,t/.35);doorL.position.x=Math.min(doorL.position.x,-.27-.5*o);doorR.position.x=Math.max(doorR.position.x,.27+.5*o);
-  const mp=new THREE.Vector3();W.mover.getWorldPosition(mp);mp.y=0;const dir=W.to.clone().sub(W.from);dir.y=0;if(dir.length()<.05)dir.set(-1,0,0);dir.normalize();const side=new THREE.Vector3(-dir.z,0,dir.x);
-  RUSH.n.forEach((n,i)=>{const tgt=mp.clone().add(side.clone().multiplyScalar(i?.62:-.62)).add(dir.clone().multiplyScalar(W.cart?.25:.1));
-    if(t<1.5){const k=ease(Math.min(1,t/1.4)),st=new THREE.Vector3(-1.6+(i?.35:-.35),0,-3.9);n.root.position.lerpVectors(st,tgt,k);const d=tgt.clone().sub(st);n.root.rotation.y=k<.95?Math.atan2(d.x,d.z):Math.atan2(dir.x,dir.z);poseChar(n,t,{walk:k<1?t*1.7:0,armPose:'rest'})}
-    else{n.root.position.copy(tgt);n.root.rotation.y=Math.atan2(dir.x,dir.z);const mv=W.t>.9&&W.t<3.2;poseChar(n,t,{walk:mv?t*1.8:0,armPose:'push'});if(!W.cart){n.R.sh.rotation.set(-.9,0,i?.6:-.6);n.L.sh.rotation.set(-.9,0,i?.6:-.6)}}
-    setFace(n,'neutral',false,t)})}
+function endRush(){if(RUSH){RUSH.n.forEach(n=>{if(n.root.parent)n.root.parent.remove(n.root)});if(RUSH.gur&&RUSH.gur.parent)RUSH.gur.parent.remove(RUSH.gur);RUSH=null}}
+function mkScrubNurse(top,f,hair,hc,skin){const n=makeChar({gender:f?'f':'m',hair,hairColor:hc,skin,eye:'#3b2a25',top,pants:top,trim:mix(top,'#000',.75),shoe:'#f4f4f4',outfit:'scrub'});
+  const cap=M(SPH(.125,18,12,0,Math.PI*2,0,1.55),cel(top),0,.045,-.008,n.head);cap.scale.set(1.06,.85,1.08);
+  M(BOX(.055,.075,.006),cel('#ffffff'),.075,.33,.118,n.torso);M(BOX(.055,.018,.007),cel('#2f6fb5'),.075,.36,.119,n.torso);
+  const st=M(new THREE.TorusGeometry(.085,.008,6,24,Math.PI*1.3),cel('#2a2a2e'),0,.44,.05,n.torso);st.rotation.set(Math.PI/2.3,0,Math.PI*.85);M(SPH(.018,8,6),cel('#c8ccd4'),.03,.28,.12,n.torso);
+  er.add(n.root);return n}
+function startRush(){endRush();const W=ANIM.walk;W.rush=1;const po=W.po;
+  const n1=mkScrubNurse('#3f6fb5',1,1,'#2a1d18','#f3d5c2'),n2=mkScrubNurse('#2f8a7a',0,0,'#1f1a18','#ecc3a3');
+  const carry=po==='arms'||po==='lap';let gur=null;if(!carry){gur=makeGurney();gur.position.set(-1.6,0,-3.9);gur.rotation.y=Math.PI/2*-1;er.add(gur)}
+  const pp=new THREE.Vector3();(po==='bed'?carrier:pt.root).getWorldPosition(pp);
+  RUSH={t:0,n:[n1,n2],gur,carry,po,GP:new THREE.Vector3(pp.x-.15,0,pp.z-(po==='bed'?.85:.8)),done:0};
+  n1.root.position.set(-1.6,0,-4.1);n2.root.position.set(-1.6,0,-4.1);
+  setTimeout(()=>{shout(['一級病人！','推床來了，我們接手！']);beep(880,.12,.05,'square')},150);
+  [0,.3,.6,.9].forEach(d=>setTimeout(()=>nz({d:.06,f:600,q:.8,v:.12}),300+d*1000));setTimeout(()=>tone({f:220,f2:180,d:.5,v:.04,type:'triangle'}),200)}
+const _gq=new THREE.Quaternion(),_gv=new THREE.Vector3(),_gs=new THREE.Vector3();
+function gYaw(dx,dz){return Math.atan2(-dz,dx)}
+function gurPlace(G,pos,yaw){G.position.copy(pos);G.rotation.y=yaw}
+function nurseAt(n,G,lx,lz,face,t,walk,pose){const c=Math.cos(G.rotation.y),s=Math.sin(G.rotation.y);n.root.position.set(G.position.x+lx*c+lz*s,0,G.position.z-lx*s+lz*c);
+  const fx=face[0]*c+face[1]*s,fz=-face[0]*s+face[1]*c;n.root.rotation.y=Math.atan2(fx,fz);poseChar(n,t,{walk:walk?t*1.9:0,armPose:pose||'push'})}
+function updRush(dt){if(!RUSH||!ANIM.walk)return;const W=ANIM.walk,R=RUSH;R.t+=dt;const t=R.t,[n1,n2]=R.n;
+  const o=Math.min(1,t/.35);doorL.position.x=Math.min(doorL.position.x,-.27-.5*o);doorR.position.x=Math.max(doorR.position.x,.27+.5*o);
+  const D0=new THREE.Vector3(-1.6,0,-3.9),DOOR=new THREE.Vector3(-1.6,0,-3.05),IN=new THREE.Vector3(-1.6,0,-4.6);
+  if(R.carry){// 嬰幼兒：家屬抱著，兩位護理師護送快步進去
+    const mp=new THREE.Vector3();W.mover.getWorldPosition(mp);
+    if(t<1.4){const k=ease(t/1.4);[n1,n2].forEach((n,i)=>{const tg=mp.clone().add(new THREE.Vector3(i?.55:-.55,0,-.35));n.root.position.lerpVectors(D0,tg,k);n.root.rotation.y=Math.atan2(tg.x-D0.x,tg.z-D0.z);poseChar(n,t,{walk:t*1.9,armPose:'rest'})})}
+    else{const k=ease(Math.min(1,(t-1.4)/2.4)),p=W.from.clone().lerp(IN,k);W.mover.position.x=p.x;W.mover.position.z=p.z;if(W.standComp)comp.root.position.y=0;comp.root.rotation.y=Math.atan2(IN.x-W.from.x,IN.z-W.from.z);poseChar(comp,t,{walk:k<1?t*1.9:0,armPose:'rest'});
+      [n1,n2].forEach((n,i)=>{n.root.position.set(p.x+(i?.55:-.55),0,p.z+.1);n.root.rotation.y=comp.root.rotation.y;poseChar(n,t,{walk:k<1?t*1.9:0,armPose:'rest'})})}
+    [n1,n2].forEach(n=>setFace(n,'neutral',false,t));
+    if(t>4.2&&!R.done){R.done=1;rushEnd()}return}
+  const G=R.gur,GP=R.GP;
+  if(t<1.9){const k=ease(Math.min(1,t/1.8)),p=D0.clone().lerp(GP,k);const d=GP.clone().sub(D0);gurPlace(G,p,k<.85?gYaw(d.x,d.z):gYaw(d.x,d.z)+(gYaw(1,0)-gYaw(d.x,d.z))*((k-.85)/.15));
+    nurseAt(n1,G,-1.18,0,[1,0],t,k<1);nurseAt(n2,G,.4,.55,[1,0],t,k<1,'rest')}
+  else if(t<3.3){const k=ease(Math.min(1,(t-1.9)/1.2));gurPlace(G,GP,0);
+    if(!R.moved){R.moved=1;er.attach(pt.root);R.p0=pt.root.position.clone();R.q0=pt.root.quaternion.clone();R.s0=pt.root.scale.clone();
+      const tmp=new THREE.Object3D();G.add(tmp);tmp.position.set(-.86,.97,0);tmp.rotation.set(-Math.PI/2,0,-Math.PI/2);tmp.updateMatrixWorld();tmp.getWorldPosition(_gv);tmp.getWorldQuaternion(_gq);G.remove(tmp);R.p1=_gv.clone();R.q1=_gq.clone();
+      pt.posture='bed';pt.pose='lie';SND.cheer&&0;nz({d:.4,f:400,q:.6,v:.12})}
+    const lift=Math.sin(k*Math.PI)*.25;pt.root.position.lerpVectors(R.p0,R.p1,k);pt.root.position.y+=lift;pt.root.quaternion.copy(R.q0).slerp(R.q1,k);
+    nurseAt(n1,G,-.1,.55,[0,-1],t,false,'push');nurseAt(n2,G,.5,.55,[0,-1],t,false,'push');[n1,n2].forEach(n=>{n.R.sh.rotation.set(-1.2,0,0);n.L.sh.rotation.set(-1.2,0,0);n.R.el.rotation.set(-.3,0,0);n.L.el.rotation.set(-.3,0,0);n.torso.rotation.x=.25*Math.sin(k*Math.PI)})}
+  else{if(!R.att){R.att=1;G.attach(pt.root);pt.root.position.set(-.86,.97,0);pt.root.rotation.set(-Math.PI/2,0,-Math.PI/2);[n1,n2].forEach(n=>n.torso.rotation.x=0);nz({d:1.6,f:300,q:.5,v:.1,a:.2})}
+    const u=t-3.3,k1=ease(Math.min(1,u/1.3)),k2=ease(Math.max(0,Math.min(1,(u-1.3)/1.1)));let p,yaw;
+    if(u<1.3){p=GP.clone().lerp(DOOR,k1);const d=DOOR.clone().sub(GP);yaw=gYaw(1,0)+(gYaw(d.x,d.z)-gYaw(1,0))*Math.min(1,k1*2)}else{p=DOOR.clone().lerp(IN,k2);yaw=gYaw(0,-1)}
+    gurPlace(G,p,yaw);nurseAt(n1,G,-1.18,0,[1,0],t,true);nurseAt(n2,G,.55,.5,[1,0],t,true,'rest');
+    if(comp&&comp.root.parent){const cf=W.compFrom;comp.root.position.lerpVectors(cf,new THREE.Vector3(-1.1,0,-2.75),ease(Math.min(1,u/2)));comp.root.rotation.y=Math.atan2(-1.1-cf.x,-2.75-cf.z);poseChar(comp,t,{walk:u<2?t*1.6:0,armPose:'rest'})}
+    if(u>2.5&&!R.done){R.done=1;rushEnd()}}
+  [n1,n2].forEach(n=>setFace(n,'neutral',false,t))}
+function rushEnd(){const W=ANIM.walk;if(!W||W.done)return;W.done=true;setTimeout(()=>{if(RUSH){RUSH.n.forEach(n=>{if(n.root.parent)n.root.parent.remove(n.root)})}},900);if(typeof THT!=='undefined'&&THT){setTimeout(thBack,1000);return}setTimeout(grade,600)}
+
 function startWalk(dest){const po=pt.posture,tgt=dest==='er'?new THREE.Vector3(-1.6,0,-3.05):new THREE.Vector3(1.15,0,-2.72);
   const cart=po==='wheel'||po==='bed',mover=cart?carrier:(po==='arms'||po==='lap')?comp.root:pt.root;
   const from=new THREE.Vector3();mover.getWorldPosition(from);from.y=0;const d=tgt.clone().sub(from),ang=Math.atan2(d.x,d.z);
@@ -1317,12 +1463,12 @@ function startWalk(dest){const po=pt.posture,tgt=dest==='er'?new THREE.Vector3(-
   else speak(pt.baby||C.greetBy==='comp'||po==='wheel'?'comp':'pt',po==='wheel'?'好，我推她去那邊等，謝謝。':'好，我們去那邊等，謝謝。')}
 function cartYaw(W,k){const goal=W.po==='wheel'?W.ang:W.ang+Math.PI/2;return W.startRot+angWrap(goal-W.startRot)*k}
 function pushSpot(W,yaw){const o=PUSH[W.po],c=Math.cos(yaw),s=Math.sin(yaw),p=W.mover.position;return new THREE.Vector3(p.x+o[0]*c+o[1]*s,0,p.z-o[0]*s+o[1]*c)}
-function updWalk(dt){const W=ANIM.walk;if(!W)return;W.t+=dt;const T=W.t;if(T<0)return;
+function updWalk(dt){const W=ANIM.walk;if(!W)return;W.t+=dt;const T=W.t;if(W.rush)return;
   if(T<.9){const k=ease(T/.9);if(W.standPt)W.mover.position.y=lerpA(W.startY,0,k);if(W.standComp)comp.root.position.y=lerpA(SEATY,0,k);
     if(W.cart){const sp=pushSpot(W,W.startRot);comp.root.position.lerpVectors(W.compFrom,sp,k);const dd=sp.clone().sub(W.compFrom);const face=W.po==='wheel'?W.startRot:W.startRot-Math.PI/2;
       comp.root.rotation.y=k<.7&&dd.length()>.05?Math.atan2(dd.x,dd.z):W.compRot+angWrap(face-W.compRot)*Math.min(1,k*1.2)}
     if(fam2)fam2.root.rotation.y+=angWrap(W.ang-fam2.root.rotation.y)*.1;return}
-  const wt=Math.min(1,(T-.9)/(W.rush?2.2:3.6)),e=ease(wt),p=W.from.clone().lerp(W.to,e);
+  const wt=Math.min(1,(T-.9)/3.6),e=ease(wt),p=W.from.clone().lerp(W.to,e);
   if(W.cart){const yaw=cartYaw(W,Math.min(1,wt*3.5));W.mover.rotation.y=yaw;W.mover.position.x=p.x;W.mover.position.z=p.z;const sp=pushSpot(W,yaw);comp.root.position.set(sp.x,0,sp.z);comp.root.rotation.y=W.po==='wheel'?yaw:yaw-Math.PI/2}
   else{W.mover.position.x=p.x;W.mover.position.z=p.z;W.mover.rotation.y=W.ang;
     if(W.mover!==comp.root){const fp=W.compFrom.clone().lerp(W.to.clone().add(new THREE.Vector3(.38,0,.45)),Math.max(0,e-.05));comp.root.position.x=fp.x;comp.root.position.z=fp.z;comp.root.rotation.y=W.ang}}
@@ -1386,14 +1532,14 @@ function pfx(kind,at,n){if(!PRZ)return;for(let i=0;i<n;i++){let m;if(kind==='con
   else{m=new THREE.Sprite(new THREE.SpriteMaterial({map:kind==='star'?STAR_T:HEART_T,transparent:true,depthWrite:false}));m.scale.setScalar(.07+Math.random()*.05);m.position.set(at.x+(Math.random()-.5)*.35,at.y+(Math.random()-.2)*.2,at.z+(Math.random()-.5)*.2)}
   er.add(m);PRZ.fx.push({m,k:kind,v:new THREE.Vector3((Math.random()-.5)*.25,kind==='conf'?-.35-Math.random()*.3:.35+Math.random()*.3,(Math.random()-.5)*.1),life:kind==='conf'?3.2:1.8,a:0,r:Math.random()*6})}}
 function praiseRun(kind,done){endPraise();hideWiz();show('play');document.body.classList.add('resting');const p=P.name,from=V3(1.7,0,-3.1);let cast=[],lines,song;
-  if(kind==='senior'){const sv=pickR(SENIORS);cast=[{c:mkSen(sv),n:sv.n,to:V3(.68,0,-.66)}];song='praise';
+  if(kind==='senior'){const sv=pickR(SENIORS);cast=[{c:mkSen(sv),n:sv.n,to:V3(1.08,0,-.32),from:V3(2.7,0,.25)}];song='praise';
     lines=[[0,`${p}！剛剛那位病人，你判得又快又準！`],['me','真的嗎？我剛剛其實超緊張的……'],[0,'真的啦！流程完整、判斷正確——你做得很好、很棒！','thumb'],[0,'繼續保持，我以你為榮！👍','thumb']]}
   if(kind==='head'){const h=makeChar(PRZ_LOOK.head);capOn(h);const a=pickR(SENIORS),b=pickR(SENIORS.filter(x=>x!==a));song='cheer';
-    cast=[{c:h,n:'護理長',to:V3(.55,0,-.72)},{c:mkSen(a),n:a.n,to:V3(1.28,0,-1.1),delay:.5,clap:1},{c:mkSen(b),n:b.n,to:V3(-.42,0,-1.05),delay:.9,clap:1,from:V3(-1.6,0,-1.7)}];
+    cast=[{c:h,n:'護理長',to:V3(1.25,0,-.55),from:V3(2.7,0,.25)},{c:mkSen(a),n:a.n,to:V3(1.75,0,-1.0),delay:.5,clap:1,from:V3(2.9,0,-.2)},{c:mkSen(b),n:b.n,to:V3(-1.12,0,-.35),delay:.9,clap:1,from:V3(-2.7,0,.25)}];
     lines=[[0,'大家停一下，聽我說！'],[0,`剛剛 ${p} 在檢傷台，判斷又快又準，流程也很完整。`],[0,`做得很好，你好棒棒！大家給 ${p} 拍拍手！`,'clap'],['me','謝謝護理長！謝謝大家！','clap']]}
-  if(kind==='pt'){const c=makeChar(PRZ_LOOK.pt);const card=M(BOX(.13,.09,.006),cel('#ffb3c6'),0,-.11,.05,c.R.hd);cast=[{c,n:'康復的病人 小萱',to:V3(.62,0,-.72),prop:card}];song='warm';
+  if(kind==='pt'){const c=makeChar(PRZ_LOOK.pt);const card=M(BOX(.13,.09,.006),cel('#ffb3c6'),0,-.11,.05,c.R.hd);cast=[{c,n:'康復的病人 小萱',to:V3(.22,0,-1.3),prop:card}];song='warm';
     lines=[[0,'護理師！你還記得我嗎？那天我肚子痛到一直哭……'],['me','記得記得！你現在還好嗎？'],[0,'我已經完全好了！這張卡片送給你，謝謝你那天這麼有耐心。','give'],['card',CARD_PT]]}
-  if(kind==='fam'){const c=makeChar(PRZ_LOOK.fam);c.L.hd.add(bouquet());const env=M(BOX(.1,.068,.005),cel('#fff6e6'),0,-.11,.05,c.R.hd);cast=[{c,n:'陳先生的女兒',to:V3(.6,0,-.74),prop:env}];song='warm2';
+  if(kind==='fam'){const c=makeChar(PRZ_LOOK.fam);c.L.hd.add(bouquet());const env=M(BOX(.1,.068,.005),cel('#fff6e6'),0,-.11,.05,c.R.hd);cast=[{c,n:'陳先生的女兒',to:V3(.22,0,-1.3),prop:env}];song='warm2';
     lines=[[0,'請問……你是那天的檢傷護理師嗎？'],[0,'我爸爸在候診區突然臉色發白，是你第一時間發現，馬上把他送進急救區。','bow'],[0,'醫生說再晚一點就危險了。這束花和這封信，代表我們全家人的感謝！','give'],['me','這是我應該做的……看到伯伯康復，真的太好了！'],['card',CARD_FAM]]}
   cast.forEach((m,i)=>{m.from=m.from||from.clone().add(V3(i*.2,0,0));m.c.root.position.copy(m.from);er.add(m.c.root)});
   senior=cast[0].c;PRZ={kind,cast,lines,i:-1,t:0,lt:0,phase:'walk',done,fx:[],name:cast[0].n};playSong(song);
@@ -1401,7 +1547,7 @@ function praiseRun(kind,done){endPraise();hideWiz();show('play');document.body.c
 function przLine(){const R=PRZ;if(!R)return;clearTimeout(R.auto);R.i++;R.lt=0;
   if(R.i>=R.lines.length){R.phase='leave';R.t=0;$('#restBox').classList.remove('on');if(R.card){er.remove(R.card);R.card=null}return}
   const [w,tx,act]=R.lines[R.i];const last=R.i===R.lines.length-1;
-  if(w==='card'){R.phase='card';R.ct=0;R.cardLines=tx;const m=R.cast[0];if(m.prop)m.prop.visible=false;
+  if(w==='card'){R.phase='card';R.ct=0;R.cardLines=tx;const m=R.cast[0];R.cf=null;if(m.prop){m.prop.updateMatrixWorld();R.cf={p:m.prop.getWorldPosition(new THREE.Vector3()),q:m.prop.getWorldQuaternion(new THREE.Quaternion())};m.prop.visible=false}nz({d:.25,f:3000,type:'highpass',v:.05});
     const tex=canvasTex(1024,720,()=>{});R.card=new THREE.Mesh(new THREE.PlaneGeometry(.36,.253),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthTest:false}));R.card.renderOrder=20;er.add(R.card);R.cardTex=tex;
     $('#rbWho').textContent='💌 '+(R.kind==='fam'?'感謝信':'感謝卡');$('#rbTxt').textContent='（打開來看看……）';$('#rbNext').textContent='收下，謝謝你！';$('#restBox').classList.add('on');chime();R.auto=setTimeout(przLine,9000);return}
   $('#rbWho').textContent=w==='me'?P.name+'（你）':R.cast[w].n;$('#rbTxt').textContent=tx;$('#rbNext').textContent=last?'謝謝！':'繼續';$('#restBox').classList.add('on');
@@ -1427,11 +1573,10 @@ function updPraise(dt,t){const R=PRZ;if(!R)return;R.t+=dt;R.lt+=dt;const ln=R.li
       if(act==='thumb'&&mi===0){c.R.sh.rotation.set(-1.3,0,-.35);c.R.el.rotation.set(-1.45,0,0);c.root.position.y=Math.abs(Math.sin(t*5))*.02}
       if(R.clap&&(m.clap||R.kind==='head')&&!(mi===0&&act!=='clap'&&ln[0]!=='me')){const w=Math.abs(Math.sin(t*13+mi));c.L.sh.rotation.set(-1.15,0,.55-w*.4);c.R.sh.rotation.set(-1.15,0,-.55+w*.4);c.L.el.rotation.set(-1.25,0,0);c.R.el.rotation.set(-1.25,0,0)}
       if(act==='bow'&&mi===0){c.torso.rotation.x=.5*Math.min(1,R.lt*1.5)*(R.lt<2.4?1:Math.max(0,1-(R.lt-2.4)))}
-      if(act==='give'&&mi===0){c.R.sh.rotation.set(-1.35,0,-.12);c.R.el.rotation.set(-.25,0,0)}}
+      if((act==='give'||R.phase==='card')&&mi===0){const g=Math.min(1,R.lt*1.6);c.R.sh.rotation.set(-1.45*g,0,-.12);c.R.el.rotation.set(-.2*g,0,0);c.torso.rotation.x=.12*g}}
     setFace(c,'smile',senior===c&&ANIM.talkSen>0,t)});
   if(R.phase!=='card'){const c=R.cast[0].c;c.head.getWorldPosition(_hp);look.goal.set(_hp.x*.9,_hp.y-.05,_hp.z)}
-  if(R.phase==='card'&&R.card){R.ct+=dt;ecam.getWorldDirection(_pd);R.card.position.copy(ecam.position).addScaledVector(_pd,.46);R.card.position.y-=.015;R.card.quaternion.copy(ecam.quaternion);
-    const k=Math.min(1,R.ct/.6);R.card.scale.setScalar(.3+.7*(1-Math.pow(1-k,3)));drawCard(R);if(Math.random()<.08){ecam.getWorldDirection(_pd);_pv.copy(ecam.position).addScaledVector(_pd,.9);_pv.y-=.25;pfx('heart',_pv,1)}}
+  if(R.phase==='card'&&R.card){R.ct+=dt;ecam.getWorldDirection(_pd);const k=Math.min(1,R.ct/.9),e=1-Math.pow(1-k,3);_pv.copy(ecam.position).addScaledVector(_pd,.46);_pv.y-=.015;if(R.cf){R.card.position.lerpVectors(R.cf.p,_pv,e);R.card.quaternion.copy(R.cf.q).slerp(ecam.quaternion,e);R.card.scale.setScalar(.36+.64*e)}else{R.card.position.copy(_pv);R.card.quaternion.copy(ecam.quaternion);R.card.scale.setScalar(.3+.7*e)}drawCard(R);if(Math.random()<.08){ecam.getWorldDirection(_pd);_pv.copy(ecam.position).addScaledVector(_pd,.9);_pv.y-=.25;pfx('heart',_pv,1)}}
   const wmax=Math.max(...R.cast.map(m=>m.delay||0));
   if(R.phase==='walk'&&R.t>2.6+wmax){R.phase='talk';przLine()}
   if(R.phase==='leave'&&R.t>2.3+wmax)finishPraise();
@@ -2301,9 +2446,9 @@ function cutEat(g){const S=cutBase('#efe3cc');roomBase(S,{mat:g.food==='bento'?'
       const holding=act&&cyc>.4&&cyc<.74;bite.visible=holding&&n%2===0;ric.visible=holding&&n%2===1;
       if(act&&cyc>.72&&!S['b'+n]){S['b'+n]=1;if(n%2===0&&parts[3-n])parts[3-n].visible=false}}
     else{const up=act&&cyc>.3&&cyc<.85?ease(Math.min(1,(cyc-.3)/.25))*(cyc>.75?1-ease((cyc-.75)/.1):1):0;
-      held.position.set(.02,.03+up*.27,-.02+up*.33);held.rotation.x=-1.45+up*1.25;gripCyl(R,held,.03,.06,1);
+      held.position.set(.07-up*.04,.1+up*.1,.02+up*.12);held.rotation.x=-.15+up*.45;gripCyl(R,held,.03,.06,1);S.lean=up;
       if(act&&cyc>.62&&!S['b'+n]){S['b'+n]=1;parts[0].scale.y=Math.max(.45,1.05-(n+1)*.2);parts[0].position.y=.2-(n+1)*.02}}
-    R.arm(shR);L.arm(shL);S.cam.position.y=1.22+(act&&cyc>.68&&cyc<.9?Math.sin(t*22)*.003:0);S.cam.lookAt(.02,.8,-.42);if(S.minute)S.minute.rotation.z=-t*.3}
+    R.arm(shR);L.arm(shL);const ln=bento?0:(S.lean||0);S.cam.position.set(0,1.22-ln*.06+(act&&cyc>.68&&cyc<.9?Math.sin(t*22)*.003:0),.18-ln*.1);S.cam.lookAt(.02,.8+ln*.06,-.42);if(S.minute)S.minute.rotation.z=-t*.3}
   return S}
 function cutDrink(g){const coffee=g.cup==='coffee',S=cutBase('#efe3cc');roomBase(S);const s=S.scene;
   const cup=new THREE.Group();s.add(cup);
@@ -2325,13 +2470,13 @@ function cutDrink(g){const coffee=g.cup==='coffee',S=cutBase('#efe3cc');roomBase
   if(coffee){at(S,.4,SND.ice);at(S,1.1,SND.ice)}else at(S,.6,()=>tone({f:900,d:.05,v:.05,type:'triangle'}));
   every(S,1.9,5.2,coffee?.75:.6,()=>{coffee?SND.gulp():(SND.slurp(),setTimeout(SND.thup,240))});at(S,5.6,SND.ahh);if(coffee)at(S,6.4,SND.ice);
   S.upd=t=>{const up=ease(Math.min(1,Math.max(0,(t-.3)/1.3))),down=ease(Math.max(0,Math.min(1,(t-5.3)/1.2))),k=up*(1-down);
-    const table=new THREE.Vector3(.1,.755+H/2,-.36),mouth=new THREE.Vector3(.02,1.0,-.06);cup.position.copy(table.clone().lerp(mouth,k));cup.rotation.set(k*.5,0,-k*.08);
+    const table=new THREE.Vector3(.1,.755+H/2,-.36),mouth=new THREE.Vector3(.06,.97,-.16);cup.position.copy(table.clone().lerp(mouth,k));cup.rotation.set(k*.32,0,-k*.12);S.cam.position.set(0,1.22-k*.08,.18-k*.1);
     if(coffee&&t<1.6){cup.rotation.z+=Math.sin(t*14)*.06;ices.forEach((c,i)=>c.position.x=Math.sin(t*14+i)*.012)}
     gripCyl(R,cup,.05,-.01,1);R.arm(shoulder(S.cam,1));
     L.orient(new THREE.Vector3(-.24,.78,-.32),new THREE.Vector3(.25,-.05,-1),new THREE.Vector3(0,1,0));L.curl(.35,{c:.2,sp:.5});L.arm(shoulder(S.cam,-1));
     const lv=Math.max(.12,1-Math.max(0,t-1.9)/3.6);liq.scale.y=lv;ices.forEach((c,i)=>c.position.y=Math.min(.03+i*.01,-H/2+H*.92*lv-.01));
     pearls.forEach((p,i)=>{if(i<pearls.length*(1-(lv-.12)))p.visible=false});sipP.forEach((p,i)=>{const q=((t*1.6+i*.25)%1);p.visible=t>1.9&&t<5.2;p.position.set(0,-.12+q*.24,0)});
-    S.cam.lookAt(0,.92+k*.06,-.5)}
+    S.cam.lookAt(0,.92+k*.02,-.5)}
   return S}
 function cutCola(g){const S=cutBase('#efe3cc');roomBase(S);const s=S.scene;
   const can=new THREE.Group();s.add(can);
@@ -2362,12 +2507,14 @@ function cutMassage(g){const S=cutBase('#e9dcc4');roomBase(S,{sky:[[0,'#f6c48a']
   const ch=new THREE.Group();s.add(ch);[-1,1].forEach(sd=>{M(BOX(.16,.16,.9),toon('#4a3a5a'),sd*.38,.62,.1,ch);M(BOX(.13,.04,.55),toon('#2a2230'),sd*.38,.72,-.05,ch);
     for(let i=0;i<3;i++)M(CYL(.012,.012,.01,12),flat(['#5ad1a0','#ffcf5a','#ff6a7a'][i]),sd*.38+(i-1)*.03,.745,-.24,ch)});
   M(BOX(.6,.1,.5),toon('#4a3a5a'),0,.35,.25,ch);const leg=M(BOX(.55,.08,.55),toon('#4a3a5a'),0,.42,-.4,ch);
+  const pantsM=toon('#3d4250'),shoeM=toon('#f4f4f4');[-1,1].forEach(sd=>{const th=M(CYL(.075,.07,.5,10),pantsM,sd*.13,.56,.08,ch);th.rotation.x=Math.PI/2-.12;const sh=M(CYL(.065,.055,.48,10),pantsM,sd*.13,.47,-.38,ch);sh.rotation.x=Math.PI/2-.35;M(BOX(.11,.09,.24),shoeM,sd*.13,.44,-.64,ch)});
+  M(BOX(.65,.14,.7),toon('#5a4a6a'),0,.4,-.45,ch);M(new THREE.PlaneGeometry(.1,.06),new THREE.MeshBasicMaterial({map:canvasTex(128,80,(c,w,h)=>{c.fillStyle='#1a1a2a';c.fillRect(0,0,w,h);c.fillStyle='#5ad1a0';c.font='bold 26px sans-serif';c.fillText('肩頸',8,34);c.fillStyle='#ffcf5a';c.fillText('15:00',8,68)})}),.38,.79,-.05,ch).rotation.x=-1.1;
   const L=fpArm(s,-1),R=fpArm(s,1);
   const rings=[];for(let i=0;i<3;i++){const r=new THREE.Mesh(new THREE.TorusGeometry(.12+i*.06,.004,6,32),new THREE.MeshBasicMaterial({color:'#ffcf5a',transparent:true,opacity:0}));r.position.set(0,1.1,-.3);s.add(r);rings.push(r)}
-  S.cam.position.set(0,1.0,.55);S.cam.lookAt(0,.7,-2);S.dur=8;S.song=g.song;
+  S.cam.position.set(0,1.05,.55);S.cam.lookAt(0,.55,-1.2);S.dur=8;S.song=g.song;
   say(S,[[0,'按摩椅啟動……「肩頸模式」'],[2,'啊～肩膀的結被一顆一顆揉開……'],[4.4,'「拍打模式」咚咚咚咚咚！'],[6.4,'整個人都輕飄飄的～']]);
   at(S,.2,()=>tone({f:880,d:.12,v:.04}));at(S,.4,()=>S.stop.push(loopNz({f:110,type:'lowpass',v:.12,lfo:5,depth:.08})));every(S,4.4,6.2,.14,()=>nz({d:.06,f:180,type:'lowpass',v:.25}));
-  S.upd=t=>{const k=t>4.4&&t<6.2?2.4:1;S.cam.position.x=Math.sin(t*20*k)*.004*k+Math.sin(t*.7)*.03;S.cam.position.y=1.0+Math.sin(t*16*k)*.004*k;S.cam.lookAt(Math.sin(t*.5)*.2,.7,-2);
+  S.upd=t=>{const k=t>4.4&&t<6.2?2.4:1;S.cam.position.x=Math.sin(t*20*k)*.004*k+Math.sin(t*.7)*.03;S.cam.position.y=1.05+Math.sin(t*16*k)*.004*k;S.cam.lookAt(Math.sin(t*.5)*.15,.55,-1.2);
     [[L,-1],[R,1]].forEach(([A,sd],i)=>{A.orient(new THREE.Vector3(sd*.36,.755+Math.sin(t*20*k+i)*.002,-.28),new THREE.Vector3(sd*.08,-.04,-1),new THREE.Vector3(0,1,0));A.curl(t>6.4?.15:.3+Math.sin(t*2+i)*.05,{c:.2,sp:.6});A.arm(shoulder(S.cam,sd))});
     rings.forEach((r,i)=>{const q=((t*.6+i*.33)%1);r.scale.setScalar(.5+q*1.5);r.material.opacity=t>6.2?(1-q)*.35:0})}
   return S}
@@ -2421,8 +2568,7 @@ function cutConcert(g){const S=cutBase('#0c0618',.35);const s=S.scene;s.fog=new 
   const mic=M(CYL(.012,.01,.12,8),toon('#333333'),0,-.06,.02,idol.R.hd);M(SPH(.022,10,8),toon('#aaaaaa'),0,-.12,.02,idol.R.hd);
   const spot=new THREE.SpotLight('#ffffff',1.4,20,.35,.5);spot.position.set(0,8,-4);spot.target=idol.root;s.add(spot);
   const beams=[];['#ff5a9a','#5ac8ff','#ffe35a','#9a7aff','#5affc0','#ff9a5a'].forEach((c,i)=>{const b=new THREE.Mesh(new THREE.ConeGeometry(1,10,16,1,true),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.14,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));b.geometry.translate(0,-5,0);b.position.set(-4+i*1.6,7,-8);s.add(b);beams.push(b)});
-  const crowd=[];for(let r=0;r<4;r++)for(let i=0;i<11;i++){const x=-3+i*.6+(r%2)*.3,z=-1.2-r*.95;const h=M(SPH(.17,10,8),toon('#120c20'),x,1.32+r*.05,z,s);const bd=M(CYL(.2,.24,.6,8),toon('#120c20'),x,1.0+r*.05,z,s);
-    const st=new THREE.Mesh(CYL(.012,.012,.26,6),new THREE.MeshBasicMaterial({color:['#ff5a9a','#5ac8ff','#ffe35a','#b07ae0'][(i+r)%4]}));st.position.set(x+.12,1.62+r*.05,z);s.add(st);crowd.push({h,st,o:Math.random()*6})}
+  const crowd=[];for(let r=0;r<4;r++)for(let i=0;i<11;i++){const x=-3+i*.6+(r%2)*.3,z=-1.2-r*.95;const h=crowdP(s,x,z,{k:.86,y:r*.05});h.rotation.y=Math.PI;h.b=r*.05;h.aR.p.rotation.x=-2.7;h.aR.fa.rotation.x=-.3;const gs=new THREE.Mesh(CYL(.014,.014,.26,6),new THREE.MeshBasicMaterial({color:['#ff5a9a','#5ac8ff','#ffe35a','#b07ae0'][(i+r)%4]}));gs.position.y=-.38;h.aR.fa.add(gs);const st=h.aR.p;crowd.push({h,st,o:Math.random()*6})}
   const conf=[];for(let i=0;i<120;i++){const c=new THREE.Mesh(new THREE.PlaneGeometry(.05,.08),new THREE.MeshBasicMaterial({color:new THREE.Color().setHSL(Math.random(),.9,.65),side:THREE.DoubleSide}));c.visible=false;s.add(c);conf.push({c,x:(Math.random()-.5)*8,z:-2-Math.random()*6,o:Math.random()})}
   const hand=fpArm(s,1,{sleeve:'#3a2a5a'});const stickG=new THREE.Group();s.add(stickG);const stick=new THREE.Mesh(CYL(.016,.016,.3,10),new THREE.MeshBasicMaterial({color:'#ff7ab0'}));stick.position.set(0,.1,0);stickG.add(stick);M(CYL(.019,.019,.09,10),toon('#2a2a2a'),0,-.04,0,stickG);const glow=softSprite('#ff7ab0',.6);glow.scale.set(.12,.4,1);glow.position.set(0,.13,0);stickG.add(glow);
   S.cam.position.set(0,1.62,.3);S.cam.lookAt(0,1.6,-7);S.dur=10;S.song=g.song;
@@ -2430,7 +2576,7 @@ function cutConcert(g){const S=cutBase('#0c0618',.35);const s=S.scene;s.fog=new 
   at(S,.3,()=>S.stop.push(loopNz({f:1200,q:.6,v:.05,lfo:.5,depth:.03})));at(S,1.6,SND.cheer);at(S,6.6,SND.cheer);at(S,6.6,()=>nz({d:.4,f:3000,type:'highpass',v:.3}));
   S.upd=t=>{const on=t>1.4;spot.intensity=on?1.6:.1;idol.root.rotation.y=Math.sin(t*2)*.35;idol.L.sh.rotation.z=on?1.4+Math.sin(t*6)*.7:.1;idol.R.sh.rotation.set(-1.2,0,-.2);idol.R.el.rotation.x=-1.2;idol.root.position.y=.6+(on?Math.abs(Math.sin(t*4))*.08:0);setFace(idol,'smile',on&&Math.sin(t*3)>0,t);
     beams.forEach((b,i)=>{b.rotation.z=Math.sin(t*1.3+i)*.6;b.rotation.x=Math.cos(t+i)*.3;b.material.color.setHSL(((t*.15+i*.17)%1),.85,.6);b.material.opacity=on?.16:.03});
-    crowd.forEach(c=>{const j=on?Math.abs(Math.sin(t*4+c.o))*.05:0;c.h.position.y+=(1.32-c.h.position.y+j)*.3;c.st.rotation.z=Math.sin(t*6+c.o)*.6});
+    crowd.forEach(c=>{const j=on?Math.abs(Math.sin(t*4+c.o))*.05:0;c.h.position.y=c.h.b+j;c.st.rotation.z=Math.sin(t*6+c.o)*.45});
     conf.forEach(c=>{const v=t>6.6;c.c.visible=v;if(v){const k=((t-6.6)*.35+c.o)%1;c.c.position.set(c.x+Math.sin(t*2+c.o*9)*.3,5-k*5,c.z);c.c.rotation.set(t*3+c.o*5,t*2,0)}});
     scr.material.color.setHSL(0,0,on?1:.3);
     stickG.position.set(.15,1.42+(on?Math.abs(Math.sin(t*4))*.12:0),-.34);stickG.rotation.set(-.25,0,on?Math.sin(t*8)*.5:0);gripCyl(hand,stickG,.019,-.04,1);hand.arm(shoulder(S.cam,1));stick.material.color.setHSL((t*.3)%1,.9,.65);glow.material.color.copy(stick.material.color);
@@ -2474,7 +2620,7 @@ function cutFire(g){const S=cutBase(gradTex([[0,'#010208'],[.6,'#0a1230'],[1,'#1
   const winT=canvasTex(64,128,(c,w,h)=>{c.fillStyle='#0e1328';c.fillRect(0,0,w,h);for(let y=6;y<h;y+=12)for(let x=5;x<w;x+=12)if(Math.random()<.55){c.fillStyle=Math.random()<.7?'#ffd27a':'#9fd0ff';c.fillRect(x,y,6,7)}});
   for(let i=0;i<30;i++){const w=1.4+Math.random()*2.2,h=3+Math.random()*9,x=-31+i*2.1,z=-18-Math.random()*4;const m=new THREE.Mesh(BOX(w,h,1.6),new THREE.MeshBasicMaterial({map:winT,color:'#b8c4ff'}));m.position.set(x,h/2,z);s.add(m)}
   const tw=new THREE.Mesh(BOX(1.4,22,1.4),new THREE.MeshBasicMaterial({map:winT,color:'#c8d8ff'}));tw.position.set(4,11,-21);s.add(tw);M(new THREE.ConeGeometry(.5,3,6),new THREE.MeshBasicMaterial({color:'#9fb0e0'}),4,23.5,-21,s);
-  const crowd=[];for(let i=0;i<11;i++){const x=-3+i*.6+(Math.random()-.5)*.2,z=-1.1-Math.random()*.7;const h=M(SPH(.15,10,8),toon('#04050a'),x,1.45,z,s);M(CYL(.18,.23,.7,8),toon('#04050a'),x,1.05,z,s);const ar=new THREE.Group();ar.position.set(x+.17,1.3,z);s.add(ar);const am=M(CYL(.035,.035,.5,6),toon('#04050a'),0,.25,0,ar);crowd.push({ar,o:Math.random()*6})}
+  const crowd=[];for(let i=0;i<11;i++){const x=-3+i*.6+(Math.random()-.5)*.2,z=-1.1-Math.random()*.7;const pp=crowdP(s,x,z,{k:.95});pp.rotation.y=Math.PI;const ar=pp.aR.p;crowd.push({ar,o:Math.random()*6})}
   const FW=[],COLS=['#ff4d6d','#ffd166','#4cc9f0','#80ffdb','#c77dff','#ffffff','#f77f00','#06d6a0'];
   function rocket(x,y,z,c,t0){const sp=softSprite(c,1);sp.scale.setScalar(.35);s.add(sp);FW.push({rk:sp,x,y,z,t0,c})}
   function burst(x,y,z,c,big){const n=big?180:130,vel=[],pos=new Float32Array(n*3);for(let i=0;i<n;i++){const u=Math.random()*2-1,th=Math.random()*Math.PI*2,r=Math.sqrt(1-u*u),sp=(big?3.6:2.6)*(.85+Math.random()*.3);vel.push(r*Math.cos(th)*sp,u*sp,r*Math.sin(th)*sp)}
@@ -2513,8 +2659,7 @@ function cutAward(g){const gold=!!g.gold,S=cutBase('#100508',.55);const s=S.scen
     [`急診 ${P.name} 護理師`,gold?'榮獲年度優良護理人員':'於急診檢傷工作表現優異',gold?'累計守護 100 位病人':'用心守護每一位病人','特頒此狀　以資鼓勵'].forEach((l,i)=>c.fillText(l,w/2,300+i*86));
     c.fillStyle='#c0392b';c.beginPath();c.arc(w-180,h-150,62,0,7);c.fill();c.fillStyle='#fff';c.font='900 40px sans-serif';c.fillText('院長',w-180,h-136)});
   const cert=new THREE.Mesh(new THREE.PlaneGeometry(.5,.354),new THREE.MeshBasicMaterial({map:certT,side:THREE.DoubleSide}));s.add(cert);
-  const aud=[];for(let r=0;r<5;r++)for(let i=0;i<12;i++){const x=-3.3+i*.6+(r%2)*.3,z=.6+r*.9,y=.05*r;const h=M(SPH(.16,10,8),toon(['#2a2030','#30283a','#261c2a'][i%3]),x,1.15+y,z,s);M(CYL(.2,.24,.55,8),toon('#1e1826'),x,.75+y,z,s);
-    const ar=new THREE.Group();ar.position.set(x,1.0+y,z-.12);s.add(ar);const al=M(CYL(.03,.03,.32,6),toon('#2a2030'),-.08,.12,0,ar),arr=M(CYL(.03,.03,.32,6),toon('#2a2030'),.08,.12,0,ar);aud.push({ar,al,arr,o:Math.random()*6})}
+  const aud=[];for(let r=0;r<5;r++)for(let i=0;i<12;i++){const x=-3.3+i*.6+(r%2)*.3,z=.6+r*.9,y=.05*r;const pp=crowdP(s,x,z,{k:.78,y:y-.4,top:['#2a3a5a','#3a3a44','#f4f4f0','#5a3a4a','#3a5a4a'][(i+r)%5]});pp.rotation.y=Math.PI;pp.legs.forEach(l=>l.rotation.x=-1.4);pp.aL.p.rotation.x=-1.1;pp.aR.p.rotation.x=-1.1;pp.aL.fa.rotation.x=-.6;pp.aR.fa.rotation.x=-.6;aud.push({ar:pp,al:pp.aL.p,arr:pp.aR.p,o:Math.random()*6})}
   const conf=[];for(let i=0;i<160;i++){const c=new THREE.Mesh(new THREE.PlaneGeometry(.05,.08),new THREE.MeshBasicMaterial({color:gold&&i%2?'#ffd700':new THREE.Color().setHSL(Math.random(),.85,.62),side:THREE.DoubleSide}));c.visible=false;s.add(c);conf.push({c,x:(Math.random()-.5)*8,z:-4.5+Math.random()*8,o:Math.random()})}
   const flashes=[];for(let i=0;i<14;i++){const f=softSprite('#ffffff',1);f.scale.setScalar(.5);f.visible=false;s.add(f);flashes.push({f,x:-3+Math.random()*6,y:1.2+Math.random()*.4,z:.8+Math.random()*3.5,o:Math.random()*3})}
   const camPath=[[0,V3(0,1.95,5.6),V3(0,1.5,-4)],[4,V3(0,1.65,1.2),V3(0,1.5,-4)],[5.8,V3(0,1.55,-2.7),V3(.3,1.45,-4.1)],[9.4,V3(0,1.55,-2.7),V3(.3,1.4,-4.1)],[11,V3(0,1.6,-2.6),V3(0,1.3,3)],[15,V3(0,1.6,-2.6),V3(0,1.3,3)]];
@@ -2529,7 +2674,7 @@ function cutAward(g){const gold=!!g.gold,S=cutBase('#100508',.55);const s=S.scen
     if(t<8.3){dir.R.hd.getWorldPosition(_h);dir.L.hd.getWorldPosition(_a);cert.position.lerpVectors(_h,_a,.5);cert.position.z+=.08;cert.position.y+=.08;cert.rotation.set(0,0,0)}
     else{const q=Math.min(1,(t-8.3)/.8),ee=1-Math.pow(1-q,3);S.cam.getWorldDirection(_a);_b.copy(S.cam.position).addScaledVector(_a,.62);_b.y-=.14+(t>10.2?Math.min(.5,(t-10.2)*.5):0);dir.R.hd.getWorldPosition(_h);cert.position.lerpVectors(_h,_b,ee);cert.quaternion.copy(S.cam.quaternion)}
     if(trophy)trophy.rotation.y=t*.8;
-    aud.forEach(a=>{const on=(t>2.6&&t<4.4)||t>8.3;const w=on?Math.abs(Math.sin(t*13+a.o)):0;a.al.rotation.z=.6-w*.5;a.arr.rotation.z=-.6+w*.5});
+    aud.forEach(a=>{const on=(t>2.6&&t<4.4)||t>8.3;const w=on?Math.abs(Math.sin(t*13+a.o)):0;a.al.rotation.z=.45-w*.4;a.arr.rotation.z=-.45+w*.4});
     conf.forEach(c=>{const v=t>8.3;c.c.visible=v;if(v){const kk=((t-8.3)*.3+c.o)%1;c.c.position.set(c.x+Math.sin(t*2+c.o*9)*.3,5.5-kk*5.5,c.z);c.c.rotation.set(t*3+c.o*5,t*2,0)}});
     flashes.forEach(f=>{const on=t>8.4&&((t*1.7+f.o)%1.6)<.08;f.f.visible=on;f.f.position.set(f.x,f.y,f.z)});
     beam.material.opacity=.06+Math.sin(t*2)*.015;spot.intensity=t>2.2?2.6:1.2}
@@ -2543,7 +2688,20 @@ const FRS=[{gender:'f',hair:2,hairColor:'#3a2418',skin:'#f3d5c2',eye:'#3b2a25',t
   {gender:'m',hair:1,hairColor:'#1e1612',skin:'#ecc3a3',eye:'#2a1c16',top:'#4a8ac9',pants:'#2f3440',trim:'#ffffff',outfit:'polo'},
   {gender:'f',hair:3,hairColor:'#5a3422',skin:'#f6dccb',eye:'#4a3020',top:'#f2c14a',pants:'#5a6a8a',trim:'#ffffff',outfit:'polo'}];
 function mkFr(s,i,x,y,z,ry,o){const f=makeChar(Object.assign({},FRS[i%3],o||{}));f.root.position.set(x,y,z);f.root.rotation.y=ry||0;s.add(f.root);return f}
-function silo(s,x,z,col,k){const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(k||1);s.add(g);const m=toon(col);M(CYL(.17,.21,.75,8),m,0,1.02,0,g);M(SPH(.13,10,8),m,0,1.53,0,g);M(CYL(.065,.065,.66,6),m,-.08,.33,0,g);M(CYL(.065,.065,.66,6),m,.08,.33,0,g);return g}
+
+const SKN=['#f3d5c2','#ecc3a3','#d8a880','#f6dccb','#c8946a','#e8b896'],HRC=['#1e1612','#3a2418','#5a3422','#2a2a2a','#8a5a3a','#141010'],PNT=['#2f3440','#3d4250','#4a5a7a','#6a5a4a','#2a2a2a','#c8c0b0','#3a4a3a'],TOPS=['#e86a5a','#5a8ae8','#f2c04a','#6ac08a','#c87ad8','#f4f4f0','#3a3a44','#e8a0b8','#7ab0d8','#d8884a'];
+function crowdP(par,x,z,o){o=o||{};const R=Math.random,g=new THREE.Group();g.position.set(x,o.y||0,z);g.scale.setScalar(o.k||1);par.add(g);
+  const sk=toon(o.skin||SKN[R()*6|0]),tp=toon(o.top||TOPS[R()*10|0]),pn=toon(o.pants||PNT[R()*7|0]),hr=toon(o.hair||HRC[R()*6|0]),shm=toon(R()<.5?'#2a2a2a':'#f0f0f0'),f=o.f!=null?o.f:R()<.5,skirt=f&&R()<.35;
+  const legs=[-1,1].map(sd=>{const p=new THREE.Group();p.position.set(sd*.085,.8,0);g.add(p);M(CYL(.066,.056,.74,8),skirt?sk:pn,0,-.38,0,p);M(BOX(.1,.07,.21),shm,0,-.76,.04,p);return p});
+  if(skirt){const sk2=M(new THREE.ConeGeometry(.25,.46,14,1,true),pn,0,.74,0,g);sk2.material=sk2.material.clone();sk2.material.side=THREE.DoubleSide}else M(BOX(.3,.17,.19),pn,0,.8,0,g);
+  const t=M(CYL(.15,.165,.5,12),tp,0,1.1,0,g);t.scale.z=.68;const sh=M(SPH(.165,12,8,0,6.3,0,1.3),tp,0,1.32,0,g);sh.scale.set(1,.42,.68);
+  M(CYL(.042,.048,.09,8),sk,0,1.41,0,g);
+  const hd=new THREE.Group();hd.position.y=1.54;g.add(hd);M(SPH(.12,14,10),sk,0,0,0,hd);M(SPH(.128,14,10,0,6.3,0,1.65),hr,0,.02,-.012,hd);if(f)M(BOX(.23,.26,.07),hr,0,-.1,-.09,hd);
+  [-1,1].forEach(sd=>{M(SPH(.014,6,4),flat('#222'),sd*.042,.01,.113,hd)});M(SPH(.012,6,4),sk,0,-.03,.12,hd);
+  const arm=sd=>{const p=new THREE.Group();p.position.set(sd*.195,1.33,0);g.add(p);M(CYL(.047,.042,.27,8),tp,0,-.13,0,p);const fa=new THREE.Group();fa.position.y=-.27;p.add(fa);M(CYL(.036,.031,.24,8),sk,0,-.12,0,fa);M(SPH(.04,8,6),sk,0,-.27,0,fa);p.rotation.z=sd*.07;return {p,fa}};
+  g.aL=arm(1);g.aR=arm(-1);g.hd=hd;g.legs=legs;return g}
+function walkP(g,ph,amp){const a=amp==null?.45:amp,s1=Math.sin(ph);if(g.legs){g.legs[0].rotation.x=s1*a;g.legs[1].rotation.x=-s1*a}if(g.aL){g.aL.p.rotation.x=-s1*a*.7;g.aR.p.rotation.x=s1*a*.7}}
+function silo(s,x,z,col,k){return crowdP(s,x,z,{k:k||1})}
 const glowAt=(par,c,x,y,z,sc,op)=>{const g=softSprite(c,op==null?.6:op);g.scale.setScalar(sc||.5);g.position.set(x,y,z);par.add(g);return g};
 function chopsticks(){const g=new THREE.Group();[-.006,.006].forEach((x,i)=>{const c=M(CYL(.0035,.0022,.25,6),toon('#7a5030'),x,.125,0,g);c.rotation.z=i?-.02:.02});return g}
 function cupFr(f,col,h){const c=new THREE.Group();f.R.hd.add(c);c.position.set(0,-.09,.04);M(CYL(.035,.03,h||.11,12),new THREE.MeshToonMaterial({color:col,gradientMap:gm,transparent:true,opacity:.85}),0,0,0,c);M(CYL(.036,.036,.02,12),toon('#fffaf0'),0,(h||.11)/2,0,c);return c}
@@ -2588,7 +2746,7 @@ function cutNight(g){const S=cutBase(gradTex([[0,'#07061a'],[.6,'#1c1440'],[1,'#
   S.upd=t=>{const w=SM(PH(t,0,6.2));const z=1.6+(end.z-1.6)*w;S.cam.position.set(0,1.58+(t<6.2?Math.abs(Math.sin(t*5.2))*.018:0),z);
     const turn=SM(PH(t,5.6,7));const look=V3(Math.sin(t*.9)*.6*(1-turn)+tgt.sd*2.2*turn,1.45-turn*.25,z-4*(1-turn)+(tgt.z-z+.1)*turn);S.cam.lookAt(look);
     lamps.forEach(l=>{l.gl.material.opacity=.35+Math.sin(t*3+l.o)*.12});bulbs.forEach((b,i)=>b.visible=((i+Math.floor(t*4))%5)!==0);
-    crowd.forEach(c=>{let zz=c.z0+c.v*t;c.g.position.z=zz;c.g.rotation.y=c.v>0?0:Math.PI;c.g.position.y=Math.abs(Math.sin(t*5+c.o))*.03});
+    crowd.forEach(c=>{let zz=c.z0+c.v*t;c.g.position.z=zz;c.g.rotation.y=c.v>0?0:Math.PI;c.g.position.y=Math.abs(Math.sin(t*5+c.o))*.02;walkP(c.g,t*5+c.o)});
     fr.root.position.set(-.55,0,z-1.1+turn*.6);fr.root.rotation.y=Math.PI-turn*1.9;poseChar(fr,t,{walk:t<6?t:0,armPose:'rest',talk:t>8.6&&t<9.6?1:0});setFace(fr,'smile',false,t);
     const give=t>6.6&&t<8.2;poseChar(ven,t,{armPose:'rest',talk:t>6.2&&t<7.6?1:0});setFace(ven,'smile',t>6.2&&t<7.6,t);if(give){ven.R.sh.rotation.set(-1.25,0,-.1);ven.R.el.rotation.set(-.3,0,0)}
     if(t>6.6){sau.visible=true;ven.R.hd.updateMatrixWorld();const vp=ven.R.hd.getWorldPosition(V3(0,0,0));const mine=camW(S,.17,-.24,-.55);const k=SM(PH(t,7.6,8.3));
@@ -2790,7 +2948,7 @@ function cutZoo(g){const S=cutBase(gradTex([[0,'#5aa8e8'],[.7,'#bfe2fa'],[1,'#e8
     ears.forEach((e,i)=>e.rotation.y=(i?1:-1)*(1.2+Math.sin(t*3+i)*.35));trunk.forEach((j,i)=>{j.rotation.x=(t>4.6&&t<6.2?-.45:.12)+Math.sin(t*2.5-i*.6)*.12;j.rotation.z=Math.sin(t*1.7-i*.5)*.1});eh.rotation.x=t>4.6&&t<6.2?-.25:0;
     pens.forEach((p,i)=>{p.rotation.z=Math.sin(t*7+i)*.12;p.position.x=-1.6-(i%2)*.25+Math.sin(t*.8+i)*.15;if(i===2){const j=PH(t,8.9,9.5);if(j>0){p.position.set(-1.6-j*.6,Math.sin(j*Math.PI)*.4,-9-j*.3);p.rotation.x=j*1.4;p.visible=t<9.6}}});
     pa.rotation.x=-2.2+Math.sin(t*2)*.18;ph.rotation.x=Math.sin(t*4)*.05;ph.rotation.z=Math.sin(t*1.3)*.06;
-    people.forEach(p=>{p.g.position.y=Math.abs(Math.sin(t*4+p.o))*.03});fr.root.position.set(-.75,0,_a.z-.9);fr.root.rotation.y=Math.PI+(t>4&&t<7?-1:t>7.6&&t<10.6?1:t>11?-1:0)*.5;poseChar(fr,t,{walk:t,armPose:'rest'});setFace(fr,'smile',false,t)}
+    people.forEach(p=>{p.g.position.y=0;p.g.rotation.y=Math.PI;p.g.position.z+=-.004;walkP(p.g,t*4.5+p.o,.35)});fr.root.position.set(-.75,0,_a.z-.9);fr.root.rotation.y=Math.PI+(t>4&&t<7?-1:t>7.6&&t<10.6?1:t>11?-1:0)*.5;poseChar(fr,t,{walk:t,armPose:'rest'});setFace(fr,'smile',false,t)}
   return S}
 
 /* 跟朋友逛街 */
@@ -2815,7 +2973,7 @@ function cutMall(g){const S=cutBase('#f4f0ea',.8);const s=S.scene;S.dur=13.5;S.s
   at(S,.1,()=>S.stop.push(loopNz({f:700,q:.5,v:.035,lfo:.5,depth:.015})));at(S,9.2,SFX4.shutter);at(S,6.6,()=>tone({f:1320,d:.2,v:.04,t:0}));at(S,10.2,()=>nz({d:.4,f:2000,q:.4,v:.1}));
   S.upd=t=>{const w=SM(PH(t,0,4.6));const cz=2-w*6.5;const turn=SM(PH(t,4.4,5.2)),selfie=SM(PH(t,8,8.6))-SM(PH(t,9.8,10.3));
     S.cam.position.set(0,1.6+(t<4.6?Math.abs(Math.sin(t*5))*.015:0),cz);S.cam.lookAt(Math.sin(t*.7)*.4*(1-turn),1.4,cz-4);
-    ban.forEach((b,i)=>b.rotation.z=Math.sin(t*1.5+i)*.05);crowd.forEach(c=>{c.g.position.z+=0;c.g.position.y=Math.abs(Math.sin(t*5+c.o))*.03;c.g.rotation.y=c.v>0?0:Math.PI});
+    ban.forEach((b,i)=>b.rotation.z=Math.sin(t*1.5+i)*.05);crowd.forEach(c=>{c.g.position.z+=c.v*.012;c.g.position.y=0;c.g.rotation.y=c.v>0?0:Math.PI;walkP(c.g,t*5+c.o,.4)});
     [f1,f2].forEach((f,i)=>{const x=(i?.42:-.42)*(1-selfie)+(i?.32:-.32)*selfie;f.root.position.set(x,0,cz-1.15-turn*.1+selfie*.25);const face=i===0?turn:selfie;f.root.rotation.y=Math.PI*(1-face)+(i?-.2:.2)*face;
       poseChar(f,t,{walk:t<4.6?t+i:0,armPose:'rest',talk:(i===0&&t>5.2&&t<6.5)||(i===1&&t>6.5&&t<7.4)?1:0});setFace(f,'smile',(i===0&&t>5.2&&t<6.5),t+i);
       if(selfie>.5){f.R.sh.rotation.set(-2.6,0,-.3*(i?1:-1));f.R.el.rotation.set(-.9,0,0)}});
@@ -3041,7 +3199,8 @@ function cutTravel(g){const pool=Object.values(DEST).filter(d=>d.r===g.region);l
   if(trk==='scooter'||trk==='car')at(S,.1,()=>S.stop.push(loopNz({f:trk==='car'?180:260,type:'lowpass',q:1,v:trk==='car'?.05:.07,lfo:6,depth:.02})));
   if(trk==='plane'){at(S,.2,()=>S.stop.push(loopNz({f:420,type:'lowpass',q:.7,v:.08,lfo:.3,depth:.02})));at(S,1.4,()=>tone({f:120,f2:240,d:2.4,v:.06,type:'sawtooth',a:.4}))}
   if(trk==='hsr')at(S,1.5,()=>nz({d:2.2,f:700,q:.4,v:.18,a:.5}));if(trk==='ferry')at(S,.1,()=>S.stop.push(loopNz({f:500,q:.5,v:.06,lfo:.4,depth:.03})));
-  at(S,D0-.05,()=>{(T.userData.arms||[]).forEach(a=>a.vis(false));playSong(d.song||REGSONG[d.r])});
+  at(S,D0-.05,()=>{(T.userData.arms||[]).forEach(a=>a.vis(false));S.stop.splice(0).forEach(f=>{try{f()}catch(e){}});playSong(d.song||REGSONG[d.r])});ambTravel(S,d,D0,DL);
+  if(trk==='scooter')at(S,2.2,FX.carhorn);if(trk==='train')at(S,.3,FX.trainhorn);if(trk==='plane')at(S,3.4,FX.chime);if(trk==='ferry')at(S,.3,FX.horn);if(trk==='hsr')at(S,.3,FX.chime);
   if(dd.sfx)dd.sfx.forEach(([tt,f])=>at(S,D0+tt,f));
   let last=0;S.upd=t=>{const dt=Math.max(0,Math.min(.1,t-last));last=t;const f=$('#fade');
     if(t<D0){tu(t);f.style.opacity=t>D0-.7?1:0}
@@ -3515,7 +3674,89 @@ function cutTrip(g){const S=cutBase('#d8e6f2');const s=S.scene;S.dur=16;S.song=g
       const sip=t>10.6&&t<11.8?Math.sin((t-10.6)/1.2*Math.PI):0;coco.position.set(.2-sip*.17,1.22+sip*.22,2.55+sip*.38);coco.rotation.x=sip*.5;S.cam.updateMatrixWorld();hand.orient(coco.position.clone().add(new THREE.Vector3(.02,-.08,.07)),new THREE.Vector3(-.35,.15,-1),new THREE.Vector3(.1,-1,.1));hand.curl([.75,.8,.85,.9],{c:.5,sp:.6});hand.arm(shoulder(S.cam,1))}}
   return S}
 function buildCut(g){return ({eat:cutEat,drink:cutDrink,cola:cutCola,nap:cutNap,massage:cutMassage,spa:cutSpa,concert:cutConcert,trip:cutTrip,off:cutOff,camp:cutCamp,fire:cutFire,award:cutAward,night:cutNight,hotpot:cutHotpot,bbq:cutBBQ,bar:cutBar,claw:cutClaw,zoo:cutZoo,mall:cutMall,ktv:cutKTV,steak:cutSteak,travel:cutTravel,cruise:cutCruise})[g.cut](g)}
-function runCut(g,after){const S=buildCut(g);CUT=S;S.t=0;S.g=g;S.after=after;S.fired=0;S.ev.sort((a,b)=>a[0]-b[0]);resize();$('#cutTitle').textContent=S.title||g.n;$('#cutCap').textContent='';$('#fade').style.opacity=0;show('cut');MUS.song=null;playSong(S.song||'relax')}
+/* ================= v9：動畫音效 ================= */
+const FX={
+  waves:S=>S.stop.push(loopNz({f:480,q:.5,v:.07,lfo:.13,depth:.055})),
+  wind:S=>S.stop.push(loopNz({f:420,type:'bandpass',q:.35,v:.045,lfo:.18,depth:.03})),
+  crowd:S=>S.stop.push(loopNz({f:850,type:'bandpass',q:.7,v:.045,lfo:2.6,depth:.012})),
+  traffic:S=>S.stop.push(loopNz({f:220,q:.6,v:.06,lfo:.3,depth:.02})),
+  insects:S=>S.stop.push(loopNz({f:6200,type:'highpass',q:.7,v:.012,lfo:17,depth:.01})),
+  stream:S=>S.stop.push(loopNz({f:2200,type:'bandpass',q:.6,v:.035,lfo:6,depth:.015})),
+  room:S=>S.stop.push(loopNz({f:180,q:.5,v:.025})),
+  hum:S=>S.stop.push(loopNz({f:120,q:2,v:.04})),
+  rumble:S=>S.stop.push(loopNz({f:300,q:.4,v:.1,lfo:.2,depth:.03})),
+  chirp:()=>{const f=2600+Math.random()*1200;tone({f,f2:f*1.25,d:.07,v:.022});tone({t:.1,f:f*1.05,f2:f*1.35,d:.06,v:.018})},
+  gull:()=>{tone({f:1500,f2:1100,d:.35,v:.03,type:'sawtooth',a:.03});tone({t:.4,f:1450,f2:1000,d:.3,v:.025,type:'sawtooth',a:.03})},
+  bubble:()=>tone({f:300+Math.random()*300,f2:900+Math.random()*500,d:.07,v:.03}),
+  bell:()=>{tone({f:520,d:2.5,v:.05});tone({f:1310,d:1.6,v:.02});tone({f:2080,d:.9,v:.01})},
+  gong:()=>{tone({f:140,f2:132,d:3,v:.12,a:.02});tone({f:285,d:2,v:.05})},
+  horn:()=>{tone({f:110,d:1.4,v:.12,type:'sawtooth',a:.08});tone({f:138,d:1.4,v:.08,type:'sawtooth',a:.08})},
+  trainhorn:()=>{tone({f:440,d:.9,v:.06,type:'sawtooth',a:.05});tone({f:554,d:.9,v:.05,type:'sawtooth',a:.05})},
+  carhorn:()=>{tone({f:400,d:.18,v:.06,type:'square'});tone({t:.25,f:400,d:.25,v:.06,type:'square'})},
+  chime:()=>{tone({f:880,d:.6,v:.05});tone({t:.35,f:660,d:.8,v:.05})},
+  step:()=>nz({d:.05,f:380,q:.8,v:.09}),
+  crackle:()=>nz({d:.02+Math.random()*.03,f:2500+Math.random()*3000,type:'highpass',v:.05+Math.random()*.06}),
+  sheep:()=>{const f=380+Math.random()*80;tone({f,f2:f*.92,d:.6,v:.04,type:'sawtooth',a:.05});tone({f:f*1.01,d:.6,v:.02,type:'square',a:.05})},
+  eagle:()=>{tone({f:2200,f2:1500,d:.7,v:.035,type:'sawtooth',a:.02})},
+  drip:()=>{tone({f:1400,f2:700,d:.09,v:.05})},
+  clack:()=>{nz({d:.05,f:900,q:.8,v:.07});nz({t:.09,d:.05,f:800,q:.8,v:.05})},
+  splashS:()=>nz({d:.35,f:1100,q:.5,v:.08}),
+  paddle:()=>nz({d:.3,f:700,q:.6,v:.06,a:.05}),
+  shutter:()=>{nz({d:.04,f:3000,type:'highpass',v:.18});nz({t:.07,d:.05,f:2200,type:'highpass',v:.12})},
+  can:()=>{nz({d:.08,f:3000,q:2,v:.12});nz({t:.05,d:.6,f:6000,type:'highpass',v:.06,a:.02})},
+  tick:()=>tone({f:2200,d:.02,v:.025,type:'square'}),
+  snore:S=>S.stop.push(loopNz({f:260,q:1.5,v:.03,lfo:.22,depth:.03})),
+  tamb:()=>{nz({d:.09,f:9000,type:'highpass',v:.07});tone({f:6100,d:.07,v:.012})},
+  bleep:()=>tone({f:[880,1175,1568,1319][Math.random()*4|0],d:.06,v:.02,type:'square'}),
+  owl:()=>{tone({f:420,f2:380,d:.35,v:.035,a:.05});tone({t:.5,f:400,f2:360,d:.5,v:.035,a:.05})},
+  roar:()=>{tone({f:130,f2:70,d:1.4,v:.13,type:'sawtooth',a:.12});nz({d:1.2,f:300,q:.6,v:.1,a:.15})},
+  trumpet:()=>{tone({f:260,f2:520,d:.7,v:.08,type:'sawtooth',a:.05})},
+  squeak:()=>{tone({f:1300,f2:1700,d:.12,v:.025,type:'triangle'});tone({t:.15,f:1250,f2:1650,d:.1,v:.02,type:'triangle'})},
+  door:()=>{nz({d:.35,f:500,q:.5,v:.08,a:.05});tone({t:.3,f:90,d:.15,v:.06})},
+  cash:()=>{tone({f:2600,d:.12,v:.05});tone({t:.08,f:3300,d:.4,v:.05})},
+  whoosh:()=>nz({d:.6,f:600,f2:3000,q:.8,v:.12,a:.2}),
+  page:()=>nz({d:.18,f:4000,type:'highpass',v:.05,a:.03})};
+/* 每段動畫的音效表：[時間, 音效] ；loop 型音效在 0.1 秒開始 */
+const evN=(t0,t1,dt,f)=>{const a=[];for(let t=t0;t<t1;t+=dt)a.push([t,f]);return a};
+const SFXCUT={
+  eat:[[.1,'room'],[1.2,'step'],[1.4,'step'],...evN(2,9,1.6,'chirp')],
+  drink:[[.1,'crowd'],[.1,'room'],[1,'cash']],
+  cola:[[.1,'room'],[.8,'can']],
+  nap:[[.1,'room'],...evN(.5,14,1,'tick'),[4,'snore']],
+  massage:[[.1,'hum'],[.1,'room']],
+  spa:[[.1,'stream'],[.1,'wind'],...evN(1,14,2.2,'chirp')],
+  concert:[[.1,'crowd'],[.3,()=>applause(3)],[6.6,()=>applause(4)]],
+  camp:[[.1,'insects'],...evN(.2,13.4,.13,'crackle'),[5,'owl'],[10,'owl']],
+  fire:[[.1,'crowd'],[.1,'wind']],
+  award:[[.1,'crowd'],[1.4,'step'],[1.8,'step'],[2.2,'step'],[2.6,'step'],...evN(8.6,14,.45,'shutter')],
+  night:[[.1,'traffic'],...evN(.3,6,.45,'step'),[3,'carhorn']],
+  hotpot:[[.1,'crowd'],[.1,'room']],
+  bbq:[[.1,'crowd'],[.1,'hum']],
+  bar:[[.1,'crowd'],[.1,'room']],
+  claw:[[.1,'crowd'],...evN(.5,12,.55,'bleep')],
+  zoo:[[.1,'crowd'],...evN(.2,14,.5,'step'),[8.5,'squeak'],[9,'squeak']],
+  mall:[[.4,'chime'],...evN(.2,4.6,.45,'step')],
+  ktv:[[.1,'crowd'],...evN(1,12,.5,'tamb'),[6,()=>SND.cheer()]],
+  steak:[[.1,'room'],[.1,'crowd'],[10.6,()=>SND.cheer()]],
+  cruise:[[.1,'waves'],[.1,'wind'],[.2,'horn'],...evN(1,9,2.2,'gull'),[4.2,'crowd']],
+  spa2:[]};
+function sfxCut(S,g){const L=SFXCUT[g.cut];if(!L)return;L.forEach(([t,f])=>{const fn=typeof f==='function'?f:FX[f];if(!fn)return;at(S,t,()=>fn(S))})}
+/* 旅行景點的環境音 */
+const AMB={tw_taipei:['traffic','crowd'],tw_jiufen:['crowd','bell@4'],tw_yehliu:['waves','gull~'],tw_tamsui:['waves','gull~'],tw_keelung:['waves','gull~','horn@8'],tw_lalashan:['stream','chirp~'],tw_xiangshan:['waves','gull~'],tw_smangus:['wind','chirp~'],
+  tw_railbike:['clack~','chirp~'],tw_wuling:['stream','chirp~'],tw_bagua:['wind','chirp~','bell@1'],tw_sunmoon:['waves','rumble'],tw_cingjing:['wind','sheep~'],tw_puppet:['crowd'],tw_chiayiart:['room','step~'],tw_alishan:['chirp~','trainhorn@.5'],tw_sicao:['paddle~','chirp~','insects'],
+  tw_kaohsiung:['waves','traffic','horn@4'],tw_aquarium:['hum','bubble~'],tw_liuqiu:['waves','bubble~'],tw_taipingshan:['wind','chirp~'],tw_hualien:['waves','gull~'],tw_taitung:['waves','gull~'],tw_penghu:['waves','wind','gull~'],tw_kinmen:['drip~','hum'],tw_matsu:['waves','insects'],
+  isl_maldives:['waves','gull~','rumble'],isl_bali:['waves','gong@2'],isl_palau:['waves','paddle~','bubble~'],isl_boracay:['waves','crowd','gull~'],
+  as_angkor:['insects','chirp~'],as_taj:['chirp~','crowd'],as_fuji:['wind','chirp~'],as_kyoto:['crowd','bell@1','bell@7'],as_cappa:['wind'],
+  eu_rome:['crowd','chirp~'],eu_paris:['crowd','traffic'],eu_jungfrau:['wind','clack~'],eu_santorini:['waves','wind'],
+  am_machu:['wind','chirp~'],am_uyuni:['wind'],am_canyon:['wind','eagle@3','eagle@9'],am_liberty:['waves','gull~','horn@2'],am_rio:['wind','chirp~'],
+  oc_sydney:['waves','gull~','horn@6'],oc_reef:['waves','bubble~'],oc_uluru:['wind','insects'],oc_milford:['waves','stream','gull~'],
+  af_giza:['wind'],af_mara:['insects','chirp~','rumble'],af_vic:['chirp~'],af_table:['wind','hum']};
+const AMBDT={gull:3.1,chirp:1.3,bubble:.45,step:.5,paddle:1.4,clack:.42,sheep:2.6,drip:1.7};
+function ambTravel(S,d,D0,DL){(AMB[d.id]||[]).forEach(a=>{if(a.includes('@')){const [n,t]=a.split('@');at(S,D0+ +t,()=>FX[n](S));return}
+  if(a.endsWith('~')){const n=a.slice(0,-1);every(S,D0+.4+Math.random(),D0+DL,AMBDT[n]||1.5,()=>FX[n](S));return}at(S,D0+.05,()=>FX[a](S))})}
+
+Object.assign(SONGS,{"fly": {"R": 1, "bpm": 140, "chords": [[51, 55, 58, 62], [48, 51, 55, 58], [44, 48, 51, 55], [46, 50, 53, 58]], "mel": [[79, 2.0], null, 82, null, [84, 2.0], null, 82, 79, null, [75, 2.0], null, 77, [79, 2.0], null, null, null, [80, 2.0], null, 79, null, [75, 2.0], null, 72, 75, [77, 3.0], null, null, null, [79, 2.0], null, null, null], "L": [{"i": "saw", "p": "stab", "r": ".x.x.x.x", "v": 0.022, "d": 0.8}, {"i": "sub", "p": "bass", "r": "x..x....", "seq": [0, 0], "v": 0.16, "d": 2.6, "o": -1}], "dr": "trap", "mi": {"i": "lead", "v": 0.045, "d": 1.1, "o": 0}, "gv": 0.45}, "road": {"R": 1, "bpm": 128, "chords": [[52, 56, 59, 64], [47, 51, 54, 59], [49, 52, 56, 61], [45, 49, 52, 57]], "mel": [71, null, 76, null, 80, null, 78, 76, null, 78, null, [71, 3.0], null, null, null, null, 73, null, 76, null, 80, null, 81, 80, [78, 2.0], null, 76, null, [78, 3.0], null, null, null], "L": [{"i": "guitar", "p": "strum", "r": "x.xx.xx.", "v": 0.022, "d": 0.9}, {"i": "pbass", "p": "bass", "r": "xxxxxxxx", "seq": [0], "v": 0.11, "d": 0.8, "o": -1}], "dr": "rock", "mi": {"i": "whistle", "v": 0.05, "d": 1.3}, "gv": 0.98}, "rail": {"R": 1, "bpm": 112, "chords": [[43, 47, 50, 55], [50, 54, 57, 62], [52, 55, 59, 64], [48, 52, 55, 60]], "mel": [74, null, 79, 81, 83, null, 81, 79, null, 78, null, [74, 3.0], null, null, null, null, 76, null, 79, null, 83, null, 86, 83, [81, 2.0], null, 79, null, [81, 3.0], null, null, null], "L": [{"i": "uke", "p": "strum", "r": "x.x.xxx.", "v": 0.02, "d": 0.8}, {"i": "upright", "p": "bass", "r": "x...x...", "seq": [0, 7], "v": 0.12, "d": 2, "o": -1}], "dr": "folk", "mi": {"i": "glock", "v": 0.05, "d": 1}, "gv": 1.4}, "tw": {"R": 1, "bpm": 80, "chords": [[48, 52, 55, 60], [45, 48, 52, 57], [53, 57, 60, 65], [43, 47, 50, 55]], "mel": [[76, 2.0], null, 79, null, [81, 2.0], null, 79, null, 76, null, [74, 3.0], null, null, null, null, null, [72, 2.0], null, 74, 76, [79, 2.0], null, 76, null, [74, 4.0], null, null, null, null, null, null, null], "L": [{"i": "piano", "p": "alberti", "r": "xxxxxxxx", "v": 0.026, "d": 1.6}, {"i": "strings", "p": "pad", "v": 0.018, "d": 8}, {"i": "sub", "p": "bass", "r": "x.......", "seq": [0], "v": 0.12, "d": 7, "o": -1}], "dr": "lofi", "dv": 0.6, "mi": {"i": "erhu", "v": 0.055, "d": 1.6}, "gv": 0.61}, "isle": {"R": 1, "bpm": 108, "chords": [[53, 57, 60, 64], [50, 53, 57, 60], [46, 50, 53, 57], [48, 52, 55, 60]], "mel": [81, null, null, 84, null, 81, 79, null, 77, null, null, 79, null, 81, null, null, 86, null, null, 84, null, 81, 79, null, 79, null, null, 81, null, 84, null, null], "L": [{"i": "uke", "p": "stab", "r": ".x.x.x.x", "v": 0.022, "d": 0.5}, {"i": "sub", "p": "bass", "r": "x..x..x.", "seq": [0, 0, 7], "v": 0.14, "d": 1.2, "o": -1}], "dr": "tropical", "mi": {"i": "steel", "v": 0.06, "d": 1}, "gv": 0.62}, "cruise": {"R": 1, "bpm": 80, "chords": [[46, 50, 53, 58], [51, 55, 58, 63], [53, 57, 60, 65], [51, 55, 58, 63]], "mel": [[74, 2.0], null, 77, null, [82, 2.0], null, null, null, 79, null, 77, null, [75, 3.0], null, null, null, [72, 2.0], null, 74, null, [77, 2.0], null, 81, null, [82, 4.0], null, null, null, null, null, null, null], "L": [{"i": "organ", "p": "stab", "r": "..x...x.", "v": 0.025, "d": 0.6}, {"i": "pbass", "p": "bass", "r": "x..x.x..", "seq": [0, 7, 12], "v": 0.14, "d": 1.4, "o": -1}], "dr": "reggae", "mi": {"i": "brass", "v": 0.045, "d": 1.5}, "gv": 1.11}, "asia": {"R": 1, "bpm": 96, "chords": [[50, 53, 57, 62], [46, 50, 53, 58], [48, 52, 55, 60], [45, 48, 52, 57]], "mel": [[81, 2.0], null, 86, null, 84, 81, 79, null, [81, 3.0], null, null, 77, 76, 74, null, null, [76, 2.0], null, 79, null, 81, 84, 81, null, [74, 4.0], null, null, null, null, null, null, null], "L": [{"i": "harp", "p": "arp", "r": "xxxxxxxx", "v": 0.022, "d": 2}, {"i": "strings", "p": "pad", "v": 0.014, "d": 8}, {"i": "upright", "p": "bass", "r": "x.......", "seq": [0], "v": 0.12, "d": 6, "o": -1}], "dr": "taiko", "mi": {"i": "koto", "v": 0.06, "d": 1.6}, "gv": 0.79}, "euro": {"R": 1, "bpm": 160, "chords": [[53, 57, 60, 65], [48, 52, 55, 58], [48, 52, 55, 58], [53, 57, 60, 65], [46, 50, 53, 58], [53, 57, 60, 65], [48, 52, 55, 58], [53, 57, 60, 65]], "mel": [[81, 4.0], null, null, null, 84, null, [84, 4.0], null, null, null, 81, null, [79, 4.0], null, null, null, 82, null, [81, 6.0], null, null, null, null, null, [86, 4.0], null, null, null, 84, null, [81, 4.0], null, null, null, 77, null, [79, 2.0], null, 81, null, 79, null, [77, 6.0], null, null, null, null, null], "bar": 6, "L": [{"i": "tuba", "p": "bass", "r": "x.....", "seq": [0, 7], "v": 0.12, "d": 1.6, "o": -1}, {"i": "accordion", "p": "stab", "r": "..x.x.", "v": 0.02, "d": 0.9}], "dr": "waltz", "mi": {"i": "accordion", "v": 0.05, "d": 1.1}, "gv": 1.12}, "amer": {"R": 1, "bpm": 100, "chords": [[45, 48, 52, 57], [50, 53, 57, 62], [43, 47, 50, 53], [48, 52, 55, 60], [53, 57, 60, 65], [50, 53, 57, 62], [52, 56, 59, 62], [45, 48, 52, 57]], "mel": [76, null, 81, null, 84, 83, 81, null, null, 77, null, 81, [74, 2.0], null, null, null, 74, null, 79, null, 83, 81, 79, null, null, 76, null, 79, [72, 2.0], null, null, null, 77, null, 81, null, 84, null, 81, null, 74, 77, 81, null, 77, null, 74, null, 76, null, 80, null, 83, null, 86, null, 84, 83, [81, 4.0], null, null, null, null, null], "L": [{"i": "piano", "p": "montuno", "r": "x.xx.x.x", "v": 0.024, "d": 0.5}, {"i": "pbass", "p": "bass", "r": "...x..x.", "seq": [7, 0], "v": 0.13, "d": 1.4, "o": -1}], "dr": "latin", "mi": {"i": "flute", "v": 0.05, "d": 0.9}, "gv": 1.07}, "ocea": {"R": 1, "bpm": 120, "chords": [[50, 54, 57, 61], [52, 55, 59, 62], [54, 57, 61, 64], [43, 47, 50, 54], [52, 55, 59, 62], [45, 49, 52, 55], [50, 54, 57, 61], [45, 49, 52, 55]], "mel": [78, null, 81, null, null, 85, null, 83, null, 81, null, 78, null, null, 76, null, 81, null, 85, null, null, 88, null, 86, null, 83, null, 79, null, null, null, null, 79, null, 83, null, null, 86, null, 85, null, 81, null, 76, null, null, 79, null, [78, 4.0], null, null, null, null, null, null, null, null, null, null, null, null, null, null, null], "L": [{"i": "guitar", "p": "bossa", "r": "x.xx.x.x", "v": 0.018, "d": 0.7}, {"i": "upright", "p": "bass", "r": "x..x....", "seq": [0, 7], "v": 0.12, "d": 1.6, "o": -1}], "dr": "bossa", "mi": {"i": "vibes", "v": 0.05, "d": 1.4}, "gv": 1.51}, "afri": {"R": 1, "bpm": 108, "chords": [[48, 52, 55, 60], [53, 57, 60, 65], [43, 47, 50, 55], [53, 57, 60, 65]], "mel": [79, null, 76, 79, null, 81, 79, null, 76, null, 72, null, 74, null, 76, null, 79, null, 76, 79, null, 84, 81, null, 79, null, 76, null, 74, 72, null, null], "L": [{"i": "marimba", "p": "arp", "r": "x.xx.xx.", "v": 0.035, "d": 0.6}, {"i": "logbass", "p": "bass", "r": "x..x..x.", "seq": [0, 0, 7], "v": 0.18, "d": 1, "o": -1}], "dr": "afro", "mi": {"i": "kalimba", "v": 0.07, "d": 1}, "gv": 0.7}, "nightmkt": {"R": 1, "bpm": 118, "chords": [[45, 48, 52, 55], [50, 54, 60, 64], [45, 48, 52, 55], [50, 54, 60, 64], [53, 57, 60, 64], [52, 56, 59, 62], [45, 48, 52, 55], [52, 56, 59, 62]], "mel": [76, null, 79, 81, null, 79, 76, null, 74, null, null, 78, null, 76, 74, null, 76, null, 79, 81, null, 84, 81, null, null, 79, null, 76, null, null, null, null, 77, null, 81, 84, null, 81, 77, null, 76, null, 80, 83, null, 86, 83, null, 81, null, null, 76, null, 79, 81, null, null, null, null, null, null, null, null, null], "L": [{"i": "epiano", "p": "stab", "r": ".x..x.x.", "v": 0.024, "d": 0.6}, {"i": "synbass", "p": "bass", "r": "x.xx.x.x", "seq": [0, 12, 0, 12, 7], "v": 0.12, "d": 0.6, "o": -1}], "dr": "disco", "mi": {"i": "bell", "v": 0.045, "d": 0.9}, "gv": 0.98}, "hotpot": {"R": 1, "bpm": 92, "chords": [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [43, 47, 50, 53]], "mel": [81, null, [84, 2.0], null, 83, 81, null, null, [79, 3.0], null, null, 76, 74, null, null, null, 77, null, [81, 2.0], null, 79, 77, null, null, [76, 2.0], null, [74, 2.0], null, null, null, null, null], "L": [{"i": "epiano", "p": "pad", "v": 0.02, "d": 7.5}, {"i": "synbass", "p": "bass", "r": "x..x.xx.", "seq": [0, 0, 12, 7], "v": 0.12, "d": 0.9, "o": -1}], "dr": "citypop", "mi": {"i": "piano", "v": 0.05, "d": 1.4}, "gv": 1.15}, "bbq": {"R": 1, "bpm": 140, "chords": [[45, 49, 52, 55], [45, 49, 52, 55], [50, 54, 57, 60], [45, 49, 52, 55], [52, 56, 59, 62], [50, 54, 57, 60], [45, 49, 52, 55], [52, 56, 59, 62]], "mel": [76, null, 81, null, 85, null, 81, null, 88, null, 85, null, 81, null, null, null, 78, null, 81, null, 86, null, 81, null, 76, null, 73, null, 69, null, null, null, 71, null, 76, null, 80, null, 83, null, 81, null, 78, null, 74, null, null, null, 76, null, 81, null, 85, null, 88, null, 86, 85, 83, null, null, null, null, null], "sw": 0.28, "L": [{"i": "guitar", "p": "boogie", "r": "xxxxxxxx", "v": 0.026, "d": 0.9}, {"i": "pbass", "p": "bass", "r": "xxxxxxxx", "seq": [0, 4, 7, 9, 10, 9, 7, 4], "v": 0.11, "d": 0.9, "o": -1}], "dr": "shuffle", "mi": {"i": "organ", "v": 0.04, "d": 1}, "gv": 1.16}, "bar": {"R": 1, "bpm": 92, "chords": [[50, 53, 57, 60], [43, 47, 50, 53], [48, 52, 55, 59], [45, 49, 52, 55]], "mel": [77, null, 81, 84, null, 83, 81, null, [79, 2.0], null, 77, null, null, 76, null, null, 76, null, 79, 83, null, 81, 79, null, [76, 3.0], null, null, 73, null, null, null, null], "sw": 0.32, "L": [{"i": "epiano", "p": "comp", "r": "...x..x.", "v": 0.022, "d": 1}, {"i": "upright", "p": "bass", "r": "x.x.x.x.", "seq": [0, 3, 7, 8], "v": 0.12, "d": 1.6, "o": -1}], "dr": "brush", "mi": {"i": "sax", "v": 0.05, "d": 1.6}, "gv": 1.45}, "claw": {"R": 1, "bpm": 150, "chords": [[48, 52, 55, 60], [45, 48, 52, 57], [53, 57, 60, 65], [43, 47, 50, 55]], "mel": [84, 88, 91, 96, null, 91, 88, null, 81, 84, 88, 93, null, 88, 84, null, 77, 81, 84, 89, null, 93, 91, 89, 91, null, 86, null, 83, null, 79, null], "L": [{"i": "chip", "p": "arp", "r": "xxxxxxxx", "v": 0.016, "d": 0.5, "o": 1}, {"i": "chipbass", "p": "bass", "r": "x.x.x.x.", "seq": [0, 12], "v": 0.09, "d": 0.6, "o": -1}], "dr": "chip", "mi": {"i": "chip", "v": 0.04, "d": 0.9}, "gv": 1.29}, "zoo": {"R": 1, "bpm": 132, "chords": [[53, 57, 60, 65], [48, 52, 55, 58], [48, 52, 55, 58], [53, 57, 60, 65], [53, 57, 60, 65], [46, 50, 53, 58], [48, 52, 55, 58], [53, 57, 60, 65]], "mel": [72, null, 77, null, 81, null, 84, null, 82, null, 79, null, 76, null, null, null, 72, null, 76, null, 79, null, 82, null, 81, null, 77, null, 72, null, null, null, 72, null, 77, null, 81, null, 84, null, 86, null, 82, null, 77, null, null, null, 76, 77, 79, 81, 82, null, 79, null, 77, null, null, null, null, null, null, null], "L": [{"i": "tuba", "p": "bass", "r": "x...x...", "seq": [0, 7], "v": 0.12, "d": 1, "o": -1}, {"i": "organ", "p": "stab", "r": "..x...x.", "v": 0.018, "d": 0.5}], "dr": "polka", "mi": {"i": "clarinet", "v": 0.05, "d": 0.8}, "gv": 0.84}, "mall": {"R": 1, "bpm": 124, "chords": [[49, 52, 56, 61], [45, 49, 52, 57], [52, 56, 59, 64], [47, 51, 54, 59]], "mel": [80, null, 80, 83, null, 80, 78, 76, null, 76, 78, null, [80, 2.0], null, null, null, 85, null, 83, null, 80, null, 76, 78, null, 80, null, null, [83, 2.0], null, null, null], "L": [{"i": "saw", "p": "stab", "r": "x..x..x.", "v": 0.02, "d": 0.5}, {"i": "synbass", "p": "bass", "r": "x.xxx.xx", "seq": [0, 12], "v": 0.11, "d": 0.5, "o": -1}], "dr": "kpop", "mi": {"i": "lead", "v": 0.042, "d": 0.9}, "gv": 0.84}, "ktv": {"R": 1, "bpm": 128, "chords": [[53, 56, 60, 65], [49, 53, 56, 61], [44, 48, 51, 56], [51, 55, 58, 63]], "mel": [84, null, 84, null, 80, null, 84, 87, null, 85, null, 84, null, [80, 2.0], null, null, 84, null, 84, null, 87, null, 89, null, 87, null, 85, null, [84, 3.0], null, null, null], "L": [{"i": "saw", "p": "pad", "v": 0.02, "d": 8}, {"i": "sub", "p": "bass", "r": ".x.x.x.x", "seq": [0], "v": 0.13, "d": 0.5, "o": -1}], "dr": "edm", "mi": {"i": "supersaw", "v": 0.035, "d": 0.9}, "gv": 0.75}, "praise": {"R": 1, "bpm": 120, "chords": [[43, 47, 50, 55], [52, 55, 59, 64], [48, 52, 55, 60], [50, 54, 57, 62]], "mel": [83, null, 86, null, 83, 81, 79, null, 76, null, 79, null, [81, 3.0], null, null, null, 84, null, 83, 81, 79, null, 76, null, 74, null, 76, 78, [79, 3.0], null, null, null], "L": [{"i": "piano", "p": "stab", "r": "x.x.x.x.", "v": 0.022, "d": 0.6}, {"i": "pbass", "p": "bass", "r": "x...x.x.", "seq": [0, 7, 12], "v": 0.1, "d": 1, "o": -1}], "dr": "pop", "mi": {"i": "glock", "v": 0.05, "d": 1}, "gv": 1.32}, "cheer": {"R": 1, "bpm": 116, "chords": [[46, 50, 53, 58], [53, 57, 60, 65], [46, 50, 53, 58], [51, 55, 58, 63], [46, 50, 53, 58], [53, 57, 60, 65], [51, 55, 58, 63], [46, 50, 53, 58]], "mel": [77, null, 82, null, 86, null, [89, 2.0], null, 86, null, 82, null, [77, 3.0], null, null, null, 79, null, 82, null, 87, null, [91, 2.0], null, 89, null, 86, null, [82, 3.0], null, null, null, 77, null, 82, null, 86, null, 89, null, 84, null, 81, null, 77, null, null, null, 79, 81, 82, 84, 86, null, 87, null, [82, 6.0], null, null, null, null, null, null, null], "L": [{"i": "tuba", "p": "bass", "r": "x...x...", "seq": [0, 7], "v": 0.12, "d": 1.2, "o": -1}, {"i": "brass", "p": "stab", "r": "..x...x.", "v": 0.018, "d": 0.6}], "dr": "march", "mi": {"i": "brass", "v": 0.045, "d": 1}, "gv": 1.01}, "warm": {"R": 1, "bpm": 72, "chords": [[48, 52, 55, 60], [43, 47, 50, 55], [45, 48, 52, 57], [53, 57, 60, 65]], "mel": [[76, 2.0], null, 79, null, [84, 3.0], null, null, null, 83, null, 79, null, [74, 4.0], null, null, null, [72, 2.0], null, 76, null, [81, 3.0], null, null, null, 79, null, 77, null, [76, 4.0], null, null, null], "L": [{"i": "piano", "p": "arp", "r": "xxxxxxxx", "v": 0.022, "d": 2.4}], "dr": "none", "mi": {"i": "piano", "v": 0.06, "d": 2}, "gv": 1.53}, "warm2": {"R": 1, "bpm": 96, "chords": [[50, 54, 57, 62], [45, 49, 52, 57], [47, 50, 54, 59], [43, 47, 50, 55], [50, 54, 57, 62], [43, 47, 50, 55], [45, 49, 52, 57], [50, 54, 57, 62]], "mel": [[78, 4.0], null, null, null, 81, null, [76, 6.0], null, null, null, null, null, [74, 2.0], null, 78, null, 83, null, [79, 6.0], null, null, null, null, null, [81, 2.0], null, 78, null, 86, null, [83, 4.0], null, null, null, 79, null, [81, 2.0], null, 83, null, 85, null, [86, 6.0], null, null, null, null, null], "bar": 6, "L": [{"i": "harp", "p": "arp", "r": "xxxxxx", "v": 0.02, "d": 2}, {"i": "strings", "p": "pad", "v": 0.02, "d": 6}, {"i": "cello", "p": "bass", "r": "x.....", "seq": [0], "v": 0.08, "d": 5.5, "o": -1}], "dr": "none", "mi": {"i": "violin", "v": 0.05, "d": 1.8}, "gv": 0.97}, "feast": {"R": 1, "bpm": 138, "chords": [[48, 52, 55, 57], [45, 49, 52, 55], [50, 53, 57, 60], [43, 47, 50, 53]], "mel": [76, null, 79, null, 81, null, 79, 76, null, 73, null, 76, [79, 2.0], null, null, null, 77, null, 81, null, 84, null, 81, 77, null, 79, null, 77, [76, 2.0], null, null, null], "sw": 0.3, "L": [{"i": "brass", "p": "stab", "r": "x...x..x", "v": 0.02, "d": 0.7}, {"i": "upright", "p": "bass", "r": "x.x.x.x.", "seq": [0, 4, 7, 9], "v": 0.12, "d": 1.6, "o": -1}], "dr": "swing", "mi": {"i": "sax", "v": 0.045, "d": 1.2}, "gv": 1.27}, "campfire": {"R": 1, "bpm": 96, "chords": [[43, 47, 50, 55], [48, 52, 55, 60], [43, 47, 50, 55], [50, 54, 57, 62], [52, 55, 59, 64], [48, 52, 55, 60], [43, 47, 50, 55], [50, 54, 57, 62]], "mel": [71, null, 74, null, [79, 2.0], null, null, null, 76, null, 79, null, [76, 2.0], null, null, null, 74, null, 71, null, [67, 2.0], null, null, null, [69, 4.0], null, null, null, null, null, null, null, 71, null, 74, null, [76, 2.0], null, null, null, 76, null, 79, null, [72, 2.0], null, null, null, 74, null, 71, null, 67, null, 69, null, [67, 6.0], null, null, null, null, null, null, null], "L": [{"i": "guitar", "p": "strum", "r": "x..x.xx.", "v": 0.024, "d": 1}, {"i": "upright", "p": "bass", "r": "x...x...", "seq": [0, 7], "v": 0.1, "d": 2, "o": -1}], "dr": "none", "mi": {"i": "harmonica", "v": 0.045, "d": 1.4}, "gv": 2.0}, "festival": {"R": 1, "bpm": 128, "chords": [[48, 52, 55, 60], [43, 47, 50, 55], [45, 48, 52, 57], [53, 57, 60, 65]], "mel": [76, null, 76, null, 79, null, 76, null, 74, null, 74, null, [79, 2.0], null, null, null, 72, null, 72, null, 76, null, 81, null, 81, null, 79, null, [77, 2.0], null, null, null], "L": [{"i": "supersaw", "p": "pad", "v": 0.016, "d": 8}, {"i": "piano", "p": "stab", "r": "x.x.x.x.", "v": 0.02, "d": 0.6}, {"i": "sub", "p": "bass", "r": "x.x.x.x.", "seq": [0], "v": 0.12, "d": 0.8, "o": -1}], "dr": "anthem", "mi": {"i": "saw", "v": 0.035, "d": 1}, "gv": 0.7}, "fanfare": {"R": 1, "bpm": 104, "chords": [[48, 52, 55, 60], [53, 57, 60, 65], [43, 47, 50, 55], [48, 52, 55, 60], [45, 48, 52, 57], [53, 57, 60, 65], [43, 47, 50, 55], [48, 52, 55, 60]], "mel": [67, null, 72, null, 76, null, [79, 2.0], null, 81, null, 77, null, [72, 3.0], null, null, null, 71, null, 74, null, 79, null, 83, null, [84, 4.0], null, null, null, null, null, null, null, 76, null, 81, null, 84, null, 88, null, 77, null, 81, null, [84, 3.0], null, null, null, 86, null, 83, null, 79, null, 86, null, [84, 6.0], null, null, null, null, null, null, null], "L": [{"i": "strings", "p": "pad", "v": 0.02, "d": 8}, {"i": "tuba", "p": "bass", "r": "x...x...", "seq": [0, 7], "v": 0.1, "d": 1.6, "o": -1}], "dr": "orch", "mi": {"i": "brass", "v": 0.05, "d": 1.2}, "gv": 1.02}, "goldfan": {"R": 1, "bpm": 84, "chords": [[50, 53, 57, 62], [46, 50, 53, 58], [53, 57, 60, 65], [48, 52, 55, 60], [50, 53, 57, 62], [46, 50, 53, 58], [48, 52, 55, 60], [50, 54, 57, 62]], "mel": [[81, 4.0], null, null, null, [86, 2.0], null, null, null, 86, null, 84, null, [81, 4.0], null, null, null, [77, 2.0], null, 79, null, 81, null, 84, null, [84, 4.0], null, null, null, null, null, null, null, [81, 2.0], null, 86, null, [89, 2.0], null, null, null, 88, null, 86, null, [82, 3.0], null, null, null, [84, 2.0], null, 86, null, [88, 2.0], null, null, null, [90, 6.0], null, null, null, null, null, null, null], "L": [{"i": "choir", "p": "pad", "v": 0.022, "d": 8}, {"i": "strings", "p": "arp", "r": "xxxxxxxx", "v": 0.016, "d": 1}, {"i": "cello", "p": "bass", "r": "x...x...", "seq": [0, 0], "v": 0.1, "d": 3.5, "o": -1}], "dr": "epic", "mi": {"i": "brass", "v": 0.05, "d": 1.6}, "gv": 0.62}, "cafe": {"R": 1, "bpm": 112, "chords": [[45, 48, 52, 54], [52, 56, 59, 62], [45, 48, 52, 54], [52, 56, 59, 62], [50, 53, 57, 59], [45, 48, 52, 54], [52, 56, 59, 62], [45, 48, 52, 54]], "mel": [76, null, 81, null, 84, null, 83, 81, [80, 3.0], null, null, 76, null, null, null, null, 76, null, 81, null, 84, null, 88, null, 86, null, 84, null, [83, 3.0], null, null, null, 74, null, 77, null, 81, null, 86, null, 84, null, 81, null, [76, 2.0], null, null, null, 77, null, 76, null, 74, null, 71, null, [69, 6.0], null, null, null, null, null, null, null], "sw": 0.22, "L": [{"i": "guitar", "p": "pompe", "r": "xxxxxxxx", "v": 0.022, "d": 0.4}, {"i": "upright", "p": "bass", "r": "x...x...", "seq": [0, 7], "v": 0.1, "d": 1.6, "o": -1}], "dr": "none", "mi": {"i": "violin", "v": 0.05, "d": 1.1}, "gv": 2.0}, "lofi": {"R": 1, "bpm": 82, "chords": [[51, 55, 58, 62], [50, 53, 57, 60], [48, 51, 55, 58], [46, 50, 53, 57]], "mel": [79, null, null, 82, null, null, 79, 77, null, null, 74, null, null, null, null, null, 75, null, null, 79, null, null, 82, null, 81, null, null, 77, null, null, null, null], "sw": 0.18, "L": [{"i": "epiano", "p": "lofi", "r": "x....x..", "v": 0.024, "d": 3}, {"i": "sub", "p": "bass", "r": "x.....x.", "seq": [0, 7], "v": 0.12, "d": 2, "o": -1}], "dr": "lofi", "mi": {"i": "vibes", "v": 0.04, "d": 1.6}, "vinyl": 1, "gv": 0.75}, "island": {"R": 1, "bpm": 100, "chords": [[48, 52, 55, 60], [45, 49, 52, 55], [50, 54, 57, 60], [43, 47, 50, 53]], "mel": [[76, 2.0], null, 79, null, [84, 2.0], null, null, null, 85, null, 81, null, [76, 3.0], null, null, null, [78, 2.0], null, 81, null, [86, 2.0], null, null, null, 83, null, 79, null, [74, 3.0], null, null, null], "L": [{"i": "uke", "p": "strum", "r": "x.x.xx.x", "v": 0.022, "d": 0.7}, {"i": "upright", "p": "bass", "r": "x...x...", "seq": [0, 7], "v": 0.1, "d": 1.8, "o": -1}], "dr": "hula", "mi": {"i": "slide", "v": 0.05, "d": 1.8}, "gv": 1.07}, "zen": {"R": 1, "bpm": 60, "chords": [[50, 54, 57, 61], [43, 47, 50, 54], [50, 54, 57, 61], [52, 55, 59, 62]], "mel": [[81, 6.0], null, null, null, null, null, null, null, [78, 6.0], null, null, null, null, null, null, null, [76, 4.0], null, null, null, [74, 4.0], null, null, null, [71, 8.0], null, null, null, null, null, null, null], "L": [{"i": "pad", "p": "pad", "v": 0.022, "d": 8}, {"i": "bowl", "p": "bass", "r": "x.......", "seq": [12], "v": 0.05, "d": 8}], "dr": "none", "mi": {"i": "flute", "v": 0.035, "d": 3}, "gv": 1.22}, "lullaby": {"R": 1, "bpm": 120, "chords": [[53, 57, 60, 65], [48, 52, 55, 60], [46, 50, 53, 58], [53, 57, 60, 65], [46, 50, 53, 58], [53, 57, 60, 65], [48, 52, 55, 60], [53, 57, 60, 65]], "mel": [[81, 2.0], null, 84, null, 81, null, [79, 4.0], null, null, null, 76, null, [77, 2.0], null, 86, null, 84, null, [81, 6.0], null, null, null, null, null, [82, 2.0], null, 86, null, 84, null, [81, 2.0], null, 77, null, 81, null, [79, 2.0], null, 76, null, 72, null, [77, 6.0], null, null, null, null, null], "bar": 6, "L": [{"i": "kalimba", "p": "arp", "r": "x.x.x.", "v": 0.03, "d": 1.5, "o": 1}], "dr": "none", "mi": {"i": "musicbox", "v": 0.05, "d": 2}, "gv": 1.38}, "party": {"R": 1, "bpm": 168, "chords": [[53, 57, 60, 65], [43, 47, 50, 55], [52, 55, 59, 64], [45, 48, 52, 57], [50, 53, 57, 62], [43, 47, 50, 55], [48, 52, 55, 60], [48, 52, 55, 60]], "mel": [81, null, 84, null, 86, null, 84, 81, 83, null, 86, null, [88, 2.0], null, null, null, 79, null, 83, null, 88, null, 86, 83, 84, null, 81, null, [76, 2.0], null, null, null, 77, null, 81, null, 86, null, 84, null, 83, null, 79, null, 86, null, 88, null, [88, 4.0], null, null, null, null, null, null, null, null, null, null, null, null, null, null, null], "L": [{"i": "synbrass", "p": "stab", "r": "x..x..x.", "v": 0.02, "d": 0.5}, {"i": "pbass", "p": "bass", "r": "xxxxxxxx", "seq": [0, 12], "v": 0.1, "d": 0.6, "o": -1}], "dr": "idol", "mi": {"i": "lead", "v": 0.04, "d": 0.9}, "gv": 0.81}});
+function runCut(g,after){const S=buildCut(g);sfxCut(S,g);CUT=S;S.t=0;S.g=g;S.after=after;S.fired=0;S.ev.sort((a,b)=>a[0]-b[0]);resize();$('#cutTitle').textContent=S.title||g.n;$('#cutCap').textContent='';$('#fade').style.opacity=0;show('cut');MUS.song=null;playSong(S.song||'relax')}
 function endCut(){if(!CUT)return;const S=CUT,g=S.g;S.stop.forEach(f=>f());S.scene.traverse(o=>{if(o.isMesh&&o.geometry)o.geometry.dispose()});CUT=null;$('#fade').style.opacity=0;$('#lid1').style.height=$('#lid2').style.height='0';
   addStress(g.s);save();if(S.after){S.after();return}show('shop');toast(`${g.n}：壓力 ${g.s}`)}
 function updCut(dt){const S=CUT;S.t+=dt;while(S.fired<S.ev.length&&S.ev[S.fired][0]<=S.t){try{S.ev[S.fired][1]()}catch(e){}S.fired++}
