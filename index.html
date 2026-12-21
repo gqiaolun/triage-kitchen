@@ -238,6 +238,15 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 .lv button{min-height:96px;border-radius:12px;border:2.5px solid rgba(0,0,0,.15);font-weight:900;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;line-height:1.2}
 .lv button b{font:900 28px "Cinzel",serif}
 .lv button.on{border-color:#2a2140;transform:translateY(-3px);box-shadow:0 6px 0 #2a2140,0 0 0 3px var(--gold)}
+#theater{position:fixed;inset:0;z-index:80;background:rgba(10,14,30,.72);display:none;align-items:center;justify-content:center;padding:12px}#theater.on{display:flex}
+.thw{background:#fbf6ec;border-radius:18px;width:min(760px,100%);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.4);overflow:hidden}
+.thh{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;background:#1d2547;color:#fff}.thh b{font:900 20px "Noto Serif TC",serif;display:block}.thh span{font-size:12.5px;opacity:.85}
+.thx{border:none;background:rgba(255,255,255,.15);color:#fff;border-radius:10px;width:38px;height:38px;font-size:18px;cursor:pointer}
+.thbody{overflow:auto;padding:6px 14px 18px}.thbody h4{margin:14px 0 6px;font:900 17px "Noto Serif TC",serif;color:#3a2a1a}
+.thg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:7px}
+.thb{border:1.5px solid #e2d6c0;background:#fff;border-radius:12px;padding:8px 10px;text-align:left;cursor:pointer;font-size:14px;line-height:1.35}.thb:active{transform:scale(.97)}.thb b{font-weight:800;color:#2a2a3a;display:block}.thb small{color:#8a7a6a;font-size:12px}
+.threg{margin:6px 0 10px}.threg>b{display:block;margin:6px 0 5px;font-size:14px;color:#a8601a}
+.thsel{font-size:14px;margin-bottom:4px}.thsel select{font-size:14px;padding:4px 8px;border-radius:8px;margin-left:4px}.thsel small{display:block;color:#8a7a6a;font-size:12px;margin-top:3px}
 .idcmp{display:grid;grid-template-columns:auto 1fr 1fr auto;gap:4px 10px;margin:10px 0;padding:8px 10px;background:#f4f6fa;border-radius:10px;font-size:15px;align-items:center}.idcmp .h{font-size:12px;color:var(--mute);font-weight:700}.idcmp .ok{color:#1f7a45;font-weight:800}.idcmp .ng{color:#fff;background:#e5484d;border-radius:6px;padding:1px 7px;font-weight:800;white-space:nowrap}\n.idAlert{margin:8px 0;background:#e5484d;color:#fff;border-radius:10px;padding:9px 12px;font-weight:800;line-height:1.5}.idAlert b{text-decoration:underline}\n.opt.pulse,.opt.now{animation:idp 1.1s ease-in-out infinite;border:2px solid #e5484d!important}@keyframes idp{0%,100%{box-shadow:0 0 0 0 rgba(229,72,77,.55)}50%{box-shadow:0 0 0 9px rgba(229,72,77,0)}}\n.idtip{background:#fff;border:1.5px dashed #e8a03a;border-radius:8px;padding:7px 10px;margin-bottom:8px;font-weight:700;color:#7a4a10;line-height:1.5}\n.idflow{margin-top:10px;border:2px solid #e8a03a;background:#fff8ec;border-radius:12px;padding:8px 10px}.idflow>b{display:block;margin-bottom:6px;color:#a8601a}.idflow .opt[disabled]{opacity:.45}.card.cardBad{border:2px solid #e5484d;background:#fff0f0}
 .warnbox{background:#fff0c4;border:1.5px solid var(--gold);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
 .see{background:#fff6dc;border-radius:12px;padding:10px 12px;font-size:16px;margin-bottom:12px;border-left:4px solid var(--red)}
@@ -1057,7 +1066,7 @@ function show(id){$$('.scr').forEach(s=>s.classList.toggle('on',s.id===id));cur=
   if(id!=='play')$('#wiz').style.display='none';clearBubbles();updStress()}
 $$('[data-go]').forEach(b=>b.addEventListener('click',()=>{beep(660,.06);const g=b.dataset.go;if(g==='start')openModeSelect();else if(g==='tut')startCase('TUT');else if(g==='final')openReports();else show(g)}));
 const lvPill=n=>{const l=RULES.levels[n-1];return l?`<span class="lvpill" style="background:${l.bg};color:${l.fg}">${l.n} 級</span>`:'—'};
-function renderHome(){const sb=$('[data-go=start]');if(sb)sb.textContent='開始遊戲';const hf=$('#hFinal');if(hf)hf.style.display='';$('#hStat').innerHTML='';$('#hCoin').textContent=P.coins;{const nx=nextMile(),S=SHIFTS[THEME||'day'];$('#hMile').innerHTML=`${S.ic} ${S.n}・🎁 ${nx?`${P.cases||0}/${nx[0]}`:'全數解鎖'}`}return;const l=lvOf(P.exp),nx=LVX[l]||LVX[5],pv=LVX[l-1],pc=l>=6?100:Math.round((P.exp-pv)/(nx-pv)*100);
+function renderHome(){if(/[?&]theater/.test(location.search)&&!renderHome.th){renderHome.th=1;setTimeout(thOpen,600)}const sb=$('[data-go=start]');if(sb)sb.textContent='開始遊戲';const hf=$('#hFinal');if(hf)hf.style.display='';$('#hStat').innerHTML='';$('#hCoin').textContent=P.coins;{const nx=nextMile(),S=SHIFTS[THEME||'day'];$('#hMile').innerHTML=`${S.ic} ${S.n}・🎁 ${nx?`${P.cases||0}/${nx[0]}`:'全數解鎖'}`}return;const l=lvOf(P.exp),nx=LVX[l]||LVX[5],pv=LVX[l-1],pc=l>=6?100:Math.round((P.exp-pv)/(nx-pv)*100);
   $('#hStat').innerHTML=`<span class="lv">Lv.${l}</span><span>${LVT[l-1]}</span><span class="xp"><i style="width:${pc}%"></i></span>`;$('#hCoin').textContent=P.coins}
 function updStress(){$('#vig').classList.toggle('hot',P.stress>=70&&(cur==='play'))}
 function addStress(n){P.stress=Math.max(0,Math.min(100,P.stress+n));updStress();updHud&&G&&updHud()}
@@ -1319,7 +1328,7 @@ function updWalk(dt){const W=ANIM.walk;if(!W)return;W.t+=dt;const T=W.t;if(T<0)r
     if(W.mover!==comp.root){const fp=W.compFrom.clone().lerp(W.to.clone().add(new THREE.Vector3(.38,0,.45)),Math.max(0,e-.05));comp.root.position.x=fp.x;comp.root.position.z=fp.z;comp.root.rotation.y=W.ang}}
   if(fam2){const fp=W.famFrom.clone().lerp(W.to.clone().add(new THREE.Vector3(-.4,0,.6)),Math.max(0,e-.08));fam2.root.position.x=fp.x;fam2.root.position.z=fp.z;fam2.root.rotation.y=W.ang}
   if(W.dest==='er'&&wt>.55){const o=Math.min(1,(wt-.55)/.25);doorL.position.x=-.27-.5*o;doorR.position.x=.27+.5*o}
-  if(T>5&&!W.done){W.done=true;setTimeout(grade,500)}}
+  if(T>5&&!W.done){W.done=true;if(THT){setTimeout(thBack,1200);return}setTimeout(grade,500)}}
 
 /* ---------- 強制休息：資深學姊／學長接手 ---------- */
 const SENIORS=[{n:'雅婷學姊',f:1,hair:1,hairColor:'#3a2418',top:'#3f6fb5'},{n:'佩珊學姊',f:1,hair:2,hairColor:'#5a3422',top:'#5a8f7b',glasses:1},{n:'曉雯學姊',f:1,hair:3,hairColor:'#2a1d18',top:'#7a5aa8'},
@@ -3021,7 +3030,7 @@ const REGSONG={tw:'tw',isl:'isle',as:'asia',eu:'euro',am:'amer',oc:'ocea',af:'af
 const REGN={tw:'台灣',isl:'海島國家',as:'亞洲',eu:'歐洲',am:'美洲',oc:'大洋洲',af:'非洲'};
 const DEST={};const DST=(id,o)=>{o.id=id;DEST[id]=o};
 function cutTravel(g){const pool=Object.values(DEST).filter(d=>d.r===g.region);let d=g.dest?DEST[g.dest]:null;if(!d){const cand=pool.filter(x=>x.id!==P.lastTrip);d=cand[Math.random()*cand.length|0]||pool[0]}P.lastTrip=d.id;
-  const trs=d.tr||['plane'];const trk=g.trans||trs[Math.random()*trs.length|0],TRx=TRANS[trk];
+  const trs=d.tr||['plane'];const trk=(g.trans&&trs.includes(g.trans))?g.trans:trs[Math.random()*trs.length|0],TRx=TRANS[trk];
   const S=cutBase(skyG('#5aa8e8','#bfe2fa','#e8f6ff'),.75);const s=S.scene;S.dl.intensity=.7;S.title=`旅行・${d.n}`;
   const T=new THREE.Group(),D=new THREE.Group();s.add(T);s.add(D);D.visible=false;
   const tu=TRx.f(T,S,trk==='plane'?Object.assign({tw:d.r==='tw'},d.fly||{}):(d.env||'mount'));
@@ -3430,6 +3439,29 @@ function cutCruise(g){const S=cutBase(skyG('#3a3a8a','#f8906a','#ffd8a0'),.7);co
     dol.forEach(d=>{const k=((t-8+d.o)%2+2)%2/1.2,j=Math.min(1,k);d.g.position.set(-8-d.o*2,Math.sin(j*Math.PI)*2.5-.6,z+20-j*4);d.g.rotation.x=-Math.cos(j*Math.PI)*.8;d.g.visible=t>8&&t<11.2});
     const n=PH(t,10.8,12);if(n>0){s.background=n>.5?skyG('#02041a','#0a1240','#2a2a5a'):s.background;s.fog.color.set(n>.5?'#0a1030':'#e8a888');S.hl.intensity=.7-n*.45;lit.forEach(w=>w.material.color.set(n>.5?'#ffe08a':'#2a3a5a'));strM.opacity=n*.9}sun.a.position.y=sun.b.position.y=10-t*.9}
   return S}
+
+
+/* ---------- 動畫劇院（免費預覽所有動畫） ---------- */
+let THT=0;
+function thOpen(){let el=$('#theater');if(!el){el=document.createElement('div');el.id='theater';document.body.appendChild(el);el.addEventListener('click',thClick)}
+  const btn=(a,v,t,sub)=>`<button class="thb" data-ta="${a}" data-tv="${v}"><b>${t}</b>${sub?`<small>${sub}</small>`:''}</button>`;
+  const cat=c=>GOODS.filter(g=>g.cat===c&&g.cut!=='travel').map(g=>btn('shop',g.id,g.ic+' '+g.n)).join('');
+  const tr=`<div class="thsel">交通工具：<select id="thTr"><option value="">依景點隨機</option>${Object.entries(TRANS).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('')}</select><small>（選了不適合的交通工具，例如搭高鐵去金門，會自動改成適合的）</small></div>`;
+  el.innerHTML=`<div class="thw"><div class="thh"><div><b>🎬 動畫劇院</b><span>免費預覽，不花錢、不影響進度</span></div><button class="thx" data-ta="x">✕</button></div><div class="thbody">
+  <h4>🍜 吃</h4><div class="thg">${cat('eat')}</div><h4>🧋 喝</h4><div class="thg">${cat('drink')}</div><h4>🎡 玩樂</h4><div class="thg">${cat('play')}</div>
+  <h4>✈️ 旅行</h4>${tr}${Object.keys(REGN).map(r=>`<div class="threg"><b>${REGN[r]}</b><div class="thg">${btn('trr',r,'🎲 隨機抽一個')}${Object.values(DEST).filter(d=>d.r===r).map(d=>btn('trd',d.id,d.n)).join('')}</div></div>`).join('')}
+  <h4>🎁 里程碑獎勵</h4><div class="thg">${MILE.map(m=>btn('rw',m[1],RWD[m[1]].t,`第 ${m[0]} 位病人解鎖`)).join('')}</div>
+  <h4>🚨 急診動畫</h4><div class="thg">${btn('ohca','N61','OHCA 快速通道','嗆到後沒有呼吸的阿嬤')}${btn('rush','N62','一級病人：護理人員衝出來接手','溪邊溺水的大學生')}${btn('idv','N63','身分不符處理流程（自己操作）','喉嚨痛的小姐')}</div>
+  </div></div>`;el.classList.add('on')}
+function thClose(){const el=$('#theater');el&&el.classList.remove('on')}
+function thBack(){THT=0;show('home');setTimeout(thOpen,350)}
+function thClick(e){const b=e.target.closest('[data-ta]');if(!b)return;const a=b.dataset.ta,v=b.dataset.tv;if(a==='x'){thClose();return}const sel=($('#thTr')||{}).value||null;thClose();
+  if(a==='shop'){const g=GOODS.find(x=>x.id===v);runCut(Object.assign({},g,{s:0,min:0}),thBack)}
+  else if(a==='trr'||a==='trd'){const reg=a==='trr'?v:DEST[v].r;runCut({id:'th_travel',n:'旅行',cut:'travel',region:reg,dest:a==='trd'?v:null,trans:sel,s:0,song:REGSONG[reg]},thBack)}
+  else if(a==='rw'){const r=RWD[v];if(r.er)praiseRun(v,thBack);else{const base=r.goods?GOODS.find(x=>x.id===r.goods):{};runCut(Object.assign({},base,{id:'rw_'+v,n:r.t,s:0,min:0,cut:r.cut,song:r.song,gold:r.gold}),thBack)}}
+  else if(a==='ohca'){THT=1;startCase(v);setTimeout(()=>{if(G&&THT)ohcaGo()},3500)}
+  else if(a==='rush'){THT=1;startCase(v);setTimeout(()=>{if(!G||!THT)return;hideWiz();G.level=1;G.dest='er';startWalk('er')},3500)}
+  else if(a==='idv'){THT=1;startCase(v);toast('身分核對完成後可直接送出，結束時會回到動畫劇院')}}
 
 function cutTrip(g){const S=cutBase('#d8e6f2');const s=S.scene;S.dur=16;S.song=g.song;
   const cab=new THREE.Group();s.add(cab);
